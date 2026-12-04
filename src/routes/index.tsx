@@ -1501,6 +1501,24 @@ function Home() {
   }, []);
 
   useEffect(() => {
+    if (!songs.length || localStorage.getItem("gyt-imaginary-cover") === "1") return;
+    const target = "https://static.wikia.nocookie.net/kpop/images/d/dc/ITZY_Gold_digital_album_cover.png/revision/latest?cb=20241015193048";
+    const hit = songs.find((song) => song.title.toLowerCase() === "imaginary friend" && song.artist.toLowerCase().includes("itzy"));
+    if (!hit || hit.coverUrl === target) {
+      if (hit) localStorage.setItem("gyt-imaginary-cover", "1");
+      return;
+    }
+    setSongs((prev) => {
+      const next = prev.map((song) =>
+        song.id === hit.id ? { ...song, coverUrl: target, coverManual: true } : song,
+      );
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      localStorage.setItem("gyt-imaginary-cover", "1");
+      return next;
+    });
+  }, [songs]);
+
+  useEffect(() => {
     if (coverFix.current || !songs.length || localStorage.getItem("gyt-cover-fix") === "2") return;
     coverFix.current = true;
     localStorage.setItem("gyt-cover-fix", "2");
@@ -1863,12 +1881,13 @@ function Home() {
       previous.artist !== updated.artist ||
       previous.album !== updated.album;
     const artistChanged = Boolean(previous && previous.artist !== updated.artist);
+    const keepCover = Boolean(updated.coverManual && updated.coverUrl);
     const nextSong = changedLookup
       ? {
           ...updated,
-          coverUrl: undefined,
-          album: "",
-          releaseDate: "",
+          coverUrl: keepCover ? updated.coverUrl : undefined,
+          album: updated.album,
+          releaseDate: updated.releaseDate,
           videoId: updated.videoUrl ? updated.videoId : undefined,
           company: artistChanged ? undefined : updated.company,
           subLabel: artistChanged ? undefined : updated.subLabel,
@@ -2454,7 +2473,7 @@ function SongForm({
         rating: ratingFrom(form.get("rating")),
         notes: String(form.get("notes") ?? "").trim(),
         coverUrl,
-        coverManual: Boolean(coverUrl && coverUrl !== song.coverUrl) || song.coverManual,
+        coverManual: Boolean(coverUrl),
         clipStart,
         videoUrl: nextVideoUrl,
         videoId: nextVideoId,
