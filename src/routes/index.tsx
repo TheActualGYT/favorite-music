@@ -483,6 +483,51 @@ function saveStore(key: string, artist: string, name: string, crop: Crop) {
 
 const PHOTO_CACHE = new Map<string, string>();
 
+function CoverImage({ url, className }: { url: string; className?: string }) {
+  const [src, setSrc] = useState(url);
+  useEffect(() => setSrc(url), [url]);
+  return (
+    <img
+      className={className}
+      src={src}
+      alt=""
+      referrerPolicy="no-referrer"
+      onError={() => {
+        if (url.startsWith("data:") || src.startsWith("/api/cover")) return;
+        setSrc(`/api/cover?url=${encodeURIComponent(url)}`);
+      }}
+    />
+  );
+}
+
+function shrinkCover(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(reader.error ?? new Error("Could not read the image"));
+    reader.onload = () => {
+      const raw = String(reader.result || "");
+      const img = new Image();
+      img.onload = () => {
+        const max = 640;
+        const scale = Math.min(1, max / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(raw);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL("image/jpeg", 0.82));
+      };
+      img.onerror = () => resolve(raw);
+      img.src = raw;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 function SoftPhoto({ src, className, style }: { src: string; className?: string; style?: CSSProperties }) {
   const [url, setUrl] = useState(() => PHOTO_CACHE.get(src) || src);
   useEffect(() => setUrl(PHOTO_CACHE.get(src) || src), [src]);
@@ -1501,24 +1546,6 @@ function Home() {
   }, []);
 
   useEffect(() => {
-    if (!songs.length || localStorage.getItem("gyt-imaginary-cover") === "1") return;
-    const target = "https://static.wikia.nocookie.net/kpop/images/d/dc/ITZY_Gold_digital_album_cover.png/revision/latest?cb=20241015193048";
-    const hit = songs.find((song) => song.title.toLowerCase() === "imaginary friend" && song.artist.toLowerCase().includes("itzy"));
-    if (!hit || hit.coverUrl === target) {
-      if (hit) localStorage.setItem("gyt-imaginary-cover", "1");
-      return;
-    }
-    setSongs((prev) => {
-      const next = prev.map((song) =>
-        song.id === hit.id ? { ...song, coverUrl: target, coverManual: true } : song,
-      );
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-      localStorage.setItem("gyt-imaginary-cover", "1");
-      return next;
-    });
-  }, [songs]);
-
-  useEffect(() => {
     if (coverFix.current || !songs.length || localStorage.getItem("gyt-cover-fix") === "2") return;
     coverFix.current = true;
     localStorage.setItem("gyt-cover-fix", "2");
@@ -1828,6 +1855,7 @@ function Home() {
     }
     let cancelled = false;
     const img = new Image();
+    img.referrerPolicy = "no-referrer";
     img.crossOrigin = "anonymous";
     img.onload = () => {
       if (cancelled) return;
@@ -2081,7 +2109,7 @@ function Home() {
                     <span className={(songs.findIndex((item) => item.id === song.id) + 1) < 10 ? "rank is-single" : "rank"}>#{songs.findIndex((item) => item.id === song.id) + 1}</span>
                     <span className="cover-frame">
                       {song.coverUrl ? (
-                        <img className="cover" src={song.coverUrl} alt="" />
+                        <CoverImage className="cover" url={song.coverUrl} />
                       ) : (
                         <span className="cover cover-fallback" aria-hidden="true">
                           {song.title.slice(0, 1)}
@@ -2182,7 +2210,7 @@ function Home() {
                     start={selected.clipStart ?? 15}
                   />
                 ) : null}
-                {selected.coverUrl ? <img className="detail-cover" src={selected.coverUrl} alt="" /> : null}
+                {selected.coverUrl ? <CoverImage className="detail-cover" url={selected.coverUrl} /> : null}
                 <div className="detail-copy">
                   <div className="detail-rank">#{songs.findIndex((song) => song.id === selected.id) + 1}</div>
                   <h1>{selected.title}</h1>
@@ -2401,7 +2429,7 @@ function GroupDetail({
       <div className="song-links">
         {songs.map((song) => (
           <button key={song.id} type="button" onClick={() => onOpen(song.id)}>
-            {song.coverUrl ? <img className="link-cover" src={song.coverUrl} alt="" /> : null}
+            {song.coverUrl ? <CoverImage className="link-cover" url={song.coverUrl} /> : null}
             <div>
               <div className="row-title">{song.title}</div>
               <div className="row-sub">
@@ -2456,11 +2484,7 @@ function SongForm({
     const coverFile = form.get("coverFile");
     let coverUrl = coverLink || song.coverUrl;
     if (coverFile instanceof File && coverFile.size) {
-      coverUrl = await new Promise<string>((resolve) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || coverUrl || ""));
-        reader.readAsDataURL(coverFile);
-      });
+      coverUrl = await shrinkCover(coverFile);
     }
     const reactionUrl = String(form.get("reactionUrl") ?? "").trim();
     onSave(

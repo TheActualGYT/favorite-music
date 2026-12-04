@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApiClipRouteImport } from './routes/api/clip'
+import { Route as ApiCoverRouteImport } from './routes/api/cover'
 import { Route as ApiLibraryRouteImport } from './routes/api/library'
 import { Route as ApiThumbRouteImport } from './routes/api/thumb'
 import { Route as ApiTrackRouteImport } from './routes/api/track'
@@ -24,6 +25,11 @@ const IndexRoute = IndexRouteImport.update({
 const ApiClipRoute = ApiClipRouteImport.update({
   id: '/api/clip',
   path: '/api/clip',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCoverRoute = ApiCoverRouteImport.update({
+  id: '/api/cover',
+  path: '/api/cover',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiLibraryRoute = ApiLibraryRouteImport.update({
@@ -50,6 +56,7 @@ const ApiTranslateRoute = ApiTranslateRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/api/clip': typeof ApiClipRoute
+  '/api/cover': typeof ApiCoverRoute
   '/api/library': typeof ApiLibraryRoute
   '/api/thumb': typeof ApiThumbRoute
   '/api/track': typeof ApiTrackRoute
@@ -58,6 +65,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/api/clip': typeof ApiClipRoute
+  '/api/cover': typeof ApiCoverRoute
   '/api/library': typeof ApiLibraryRoute
   '/api/thumb': typeof ApiThumbRoute
   '/api/track': typeof ApiTrackRoute
@@ -67,6 +75,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/api/clip': typeof ApiClipRoute
+  '/api/cover': typeof ApiCoverRoute
   '/api/library': typeof ApiLibraryRoute
   '/api/thumb': typeof ApiThumbRoute
   '/api/track': typeof ApiTrackRoute
@@ -77,6 +86,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/api/clip'
+    | '/api/cover'
     | '/api/library'
     | '/api/thumb'
     | '/api/track'
@@ -85,6 +95,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/api/clip'
+    | '/api/cover'
     | '/api/library'
     | '/api/thumb'
     | '/api/track'
@@ -93,6 +104,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/api/clip'
+    | '/api/cover'
     | '/api/library'
     | '/api/thumb'
     | '/api/track'
@@ -102,6 +114,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ApiClipRoute: typeof ApiClipRoute
+  ApiCoverRoute: typeof ApiCoverRoute
   ApiLibraryRoute: typeof ApiLibraryRoute
   ApiThumbRoute: typeof ApiThumbRoute
   ApiTrackRoute: typeof ApiTrackRoute
@@ -122,6 +135,13 @@ declare module '@tanstack/react-router' {
       path: '/api/clip'
       fullPath: '/api/clip'
       preLoaderRoute: typeof ApiClipRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/cover': {
+      id: '/api/cover'
+      path: '/api/cover'
+      fullPath: '/api/cover'
+      preLoaderRoute: typeof ApiCoverRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/library': {
@@ -158,6 +178,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ApiClipRoute: ApiClipRoute,
+  ApiCoverRoute: ApiCoverRoute,
   ApiLibraryRoute: ApiLibraryRoute,
   ApiThumbRoute: ApiThumbRoute,
   ApiTrackRoute: ApiTrackRoute,
