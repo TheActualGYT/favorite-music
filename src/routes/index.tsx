@@ -820,6 +820,7 @@ function GroupProfile({ artist }: { artist: string }) {
       setSolo(true);
       return;
     }
+    setRoster(null);
     let dead = false;
     getGroup({ data: { artist } })
       .then((page) => {
@@ -1066,7 +1067,7 @@ function parseTimestamp(value: string) {
 }
 
 function primaryArtist(artist: string) {
-  return artist.replace(/\s*[([]\s*(?:feat\.?|ft\.?|featuring|with)\b[^)\]]*[)\]]/gi, "").trim();
+  return artist.replace(/\s*[([][^)\]]*[\])]/g, " ").replace(/\s{2,}/g, " ").trim();
 }
 
 type VideoFrame = { left: number; top: number; width: number; height: number };
