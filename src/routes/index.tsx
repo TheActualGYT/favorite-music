@@ -729,6 +729,22 @@ function plainLyricLines(section: string) {
 
 
 const ROSTER_KEY = "gyt-group-roster";
+const SOLO_KEY = "gyt-solo-artists";
+
+function loadSolos() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(SOLO_KEY) || "[]") as string[];
+    return new Set(Array.isArray(parsed) ? parsed : []);
+  } catch {
+    return new Set<string>();
+  }
+}
+
+function rememberSolo(key: string) {
+  const all = loadSolos();
+  all.add(key);
+  localStorage.setItem(SOLO_KEY, JSON.stringify([...all]));
+}
 
 function loadRoster() {
   try {
@@ -741,7 +757,9 @@ function loadRoster() {
 function GroupProfile({ artist }: { artist: string }) {
   const key = artist.toLowerCase().replace(/[^a-z0-9]/g, "");
   const preset = GROUP_PROFILES[key];
+  const knownSolo = actKind(artist) === "male-solo" || actKind(artist) === "female-solo";
   const [roster, setRoster] = useState<ProfileInfo[] | null>(preset ?? null);
+  const [solo, setSolo] = useState(knownSolo);
   const [crops, setCrops] = useState<Record<string, Crop>>({});
   const [info, setInfo] = useState<Record<string, Partial<ProfileInfo>>>({});
   const [editing, setEditing] = useState<string | null>(null);
@@ -751,7 +769,8 @@ function GroupProfile({ artist }: { artist: string }) {
   useEffect(() => {
     setBias(loadBias()[key] || null);
     setColors(loadColors());
-  }, [key]);
+    setSolo(knownSolo || loadSolos().has(key));
+  }, [key, knownSolo]);
   useEffect(() => {
     if (key === "nmixx" && localStorage.getItem("gyt-lily-photo") !== "1") {
       const saved = loadRoster();
@@ -790,17 +809,46 @@ function GroupProfile({ artist }: { artist: string }) {
       setRoster(preset);
       return;
     }
+    const markedSolo = knownSolo || loadSolos().has(key);
     const cached = loadRoster()[key];
-    if (cached?.length) {
+    if (cached?.length && !markedSolo) {
       setRoster(cached);
+      return;
+    }
+    if (cached?.length === 1 && markedSolo) {
+      setRoster(cached);
+      setSolo(true);
       return;
     }
     let dead = false;
     getGroup({ data: { artist } })
       .then((page) => {
-        if (dead || !page?.members?.length) return;
+        if (dead) return;
+        const isSolo = Boolean(page?.solo) || markedSolo;
+        if (isSolo) {
+          const person = page?.members?.[0];
+          const members = [
+            {
+              name: person?.name || artist,
+              born: person?.born || "",
+              role: person?.role || "Soloist",
+              country: person?.country || "",
+              flag: "",
+              photo: person?.photo || "",
+            },
+          ];
+          const next = loadRoster();
+          next[key] = members;
+          localStorage.setItem(ROSTER_KEY, JSON.stringify(next));
+          rememberSolo(key);
+          window.dispatchEvent(new Event("gyt-roster"));
+          setSolo(true);
+          setRoster(members);
+          return;
+        }
+        if (!page?.members?.length) return;
         const saved = loadRoster();
-        if (saved[key]?.length) {
+        if (saved[key]?.length && !loadSolos().has(key)) {
           setRoster(saved[key]);
           return;
         }
@@ -816,13 +864,14 @@ function GroupProfile({ artist }: { artist: string }) {
         next[key] = members;
         localStorage.setItem(ROSTER_KEY, JSON.stringify(next));
         window.dispatchEvent(new Event("gyt-roster"));
+        setSolo(false);
         setRoster(members);
       })
       .catch(() => {});
     return () => {
       dead = true;
     };
-  }, [artist, key, preset]);
+  }, [artist, key, preset, knownSolo]);
   const base = roster;
   if (!base?.length) return null;
   const members = base
@@ -856,11 +905,13 @@ function GroupProfile({ artist }: { artist: string }) {
   };
   return (
     <section className="members">
-      <div className="members-head">
-        <span>{artist} — Members</span>
-        <small>{members.length} members</small>
-      </div>
-      <div className="members-grid">
+      {solo ? null : (
+        <div className="members-head">
+          <span>{artist} — Members</span>
+          <small>{members.length} members</small>
+        </div>
+      )}
+      <div className={solo ? "members-grid is-solo" : "members-grid"}>
         {members.map((member) => {
           const saved = crops[cropId(artist, member.sourceName)];
           const photo = saved?.photo || member.photo;

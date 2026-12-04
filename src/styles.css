@@ -1587,6 +1587,7 @@
 .members-head span { font-size: 1.05rem; font-weight: 750; }
 .members-head small { color: #8d8d8d; font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; }
 .members-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.7rem; contain: layout; }
+.members-grid.is-solo { grid-template-columns: minmax(0, 220px); }
 .member-card { overflow: hidden; border: 1px solid rgba(255,255,255,0.55); border-radius: 0.9rem; background: #111; transition: border-color 0.16s ease, background 0.16s ease, transform 0.16s ease; }
 .member-card:hover { border-color: #fff; background: #3a3a3a !important; box-shadow: 0 0 0 1px rgba(255,255,255,0.55); transform: translateY(-2px); }
 .member-card-photo { position: relative; height: 168px; overflow: hidden; background: #222; }
