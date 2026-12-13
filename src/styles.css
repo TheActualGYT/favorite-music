@@ -1117,7 +1117,7 @@
 }
 
 @container songpage (max-width: 920px) {
-  .meta-3, .meta-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .meta-3, .meta-4, .meta-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .detail .byline { font-size: 0.95rem; }
   .detail-rank { font-size: 1.15rem; }
   .thoughts { margin-top: 0.7rem; padding: 0.8rem 0.85rem; }
@@ -1307,6 +1307,7 @@
 }
 .meta-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .meta-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 1.25rem; }
+.meta-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); margin-bottom: 1.25rem; }
 .span-2 { grid-column: span 2; }
 .info-cell { position: relative; }
 .cell-edit {

@@ -33,6 +33,9 @@ type Song = {
   youtubeAt?: number;
   durationMs?: number;
   durationManual?: boolean;
+  bpm?: number;
+  bpmManual?: boolean;
+  bpmAt?: number;
   listPoints?: string;
 };
 
@@ -178,6 +181,9 @@ function loadSongs(): Song[] {
       youtubeAt: song.youtubeAt,
       durationMs: song.durationMs,
       durationManual: song.durationManual,
+      bpm: typeof song.bpm === "number" && song.bpm > 0 ? Math.round(song.bpm) : undefined,
+      bpmManual: song.bpmManual,
+      bpmAt: song.bpmAt,
       listPoints: song.listPoints,
     }));
   } catch {
@@ -235,6 +241,18 @@ async function fetchTrack(title: string, artist: string, album = ""): Promise<Tr
     const data = (await res.json()) as TrackInfo | null;
     if (!data || (!data.album && !data.coverUrl && !data.durationMs)) return null;
     return data;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchBpm(title: string, artist: string): Promise<number | null> {
+  const params = new URLSearchParams({ title, artist });
+  try {
+    const res = await fetch(`/api/bpm?${params}`);
+    if (!res.ok) return null;
+    const data = (await res.json()) as { bpm?: number | null };
+    return typeof data.bpm === "number" && data.bpm > 0 ? Math.round(data.bpm) : null;
   } catch {
     return null;
   }
@@ -1525,7 +1543,8 @@ function Home() {
   const coverFix = useRef(false);
   const countsTried = useRef(new Set<string>());
   const companyTried = useRef(new Set<number>());
-  const [fact, setFact] = useState<{ field: "album" | "releaseDate" | "company" | "listPoints" | "duration"; value: string } | null>(null);
+  const bpmPending = useRef(new Set<number>());
+  const [fact, setFact] = useState<{ field: "album" | "releaseDate" | "company" | "listPoints" | "duration" | "bpm"; value: string } | null>(null);
   useEffect(() => setFact(null), [selectedId]);
   useEffect(() => {
     if (!filterOpen) return;
@@ -1703,6 +1722,32 @@ function Home() {
         if (cancelled) return;
         await new Promise((resolve) => window.setTimeout(resolve, 1100));
       }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [songs]);
+
+  useEffect(() => {
+    const now = Date.now();
+    const song = songs.find(
+      (item) => !item.bpmManual && (!item.bpmAt || now - item.bpmAt > COUNT_STALE) && !bpmPending.current.has(item.id),
+    );
+    if (!song) return;
+    bpmPending.current.add(song.id);
+    let cancelled = false;
+    (async () => {
+      const bpm = await fetchBpm(song.title, primaryArtist(song.artist));
+      bpmPending.current.delete(song.id);
+      if (cancelled) return;
+      setSongs((prev) => {
+        const next = prev.map((item) => {
+          if (item.id !== song.id || item.bpmManual) return item;
+          return { ...item, bpm: bpm ?? item.bpm, bpmAt: Date.now() };
+        });
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        return next;
+      });
     })();
     return () => {
       cancelled = true;
@@ -1971,10 +2016,12 @@ function Home() {
           videoId: updated.videoUrl ? updated.videoId : undefined,
           company: artistChanged ? undefined : updated.company,
           subLabel: artistChanged ? undefined : updated.subLabel,
+          ...(changedLookup && !updated.bpmManual ? { bpm: undefined, bpmAt: undefined } : {}),
         }
       : updated;
     if (changedLookup || !nextSong.videoId) coverTried.current.delete(updated.id);
     if (artistChanged) companyTried.current.delete(updated.id);
+    if (changedLookup) bpmPending.current.delete(updated.id);
     const rest = songs.filter((song) => song.id !== updated.id);
     const index = Math.max(0, Math.min(position - 1, rest.length));
     rest.splice(index, 0, nextSong);
@@ -2292,11 +2339,16 @@ function Home() {
                   <button type="button" className="cell-edit" onClick={() => setFact({ field: "company", value: selected.company || "" })}>Edit</button>
                 </div>
               </div>
-              <div className="meta-grid meta-4">
+              <div className="meta-grid meta-5">
                 <div className="count info-cell">
                   <span className="count-label">Song length</span>
                   <strong>{formatDuration(selected.durationMs)}</strong>
                   <button type="button" className="cell-edit" onClick={() => setFact({ field: "duration", value: formatDuration(selected.durationMs) === "—" ? "" : formatDuration(selected.durationMs) })}>Edit</button>
+                </div>
+                <div className="count info-cell">
+                  <span className="count-label">BPM</span>
+                  <strong>{selected.bpm ? selected.bpm : "—"}</strong>
+                  <button type="button" className="cell-edit" onClick={() => setFact({ field: "bpm", value: selected.bpm ? String(selected.bpm) : "" })}>Edit</button>
                 </div>
                 <div className="count info-cell">
                   <span className="count-label">List points</span>
@@ -2332,6 +2384,11 @@ function Home() {
                           const durationMs = parseDuration(value);
                           return durationMs ? { ...item, durationMs, durationManual: true } : item;
                         }
+                        if (fact.field === "bpm") {
+                          const bpm = Number(value);
+                          if (!value) return { ...item, bpm: undefined, bpmManual: false, bpmAt: undefined };
+                          return Number.isFinite(bpm) && bpm > 0 ? { ...item, bpm: Math.round(bpm), bpmManual: true, bpmAt: Date.now() } : item;
+                        }
                         if (fact.field === "listPoints") return { ...item, listPoints: value };
                         return { ...item, [fact.field]: value };
                       });
@@ -2342,10 +2399,10 @@ function Home() {
                   }}
                 >
                   <label>
-                    {fact.field === "album" ? "Album / EP" : fact.field === "releaseDate" ? "Release date" : fact.field === "company" ? "Company" : fact.field === "duration" ? "Song length" : "List points"}
+                    {fact.field === "album" ? "Album / EP" : fact.field === "releaseDate" ? "Release date" : fact.field === "company" ? "Company" : fact.field === "duration" ? "Song length" : fact.field === "bpm" ? "BPM" : "List points"}
                     <input
                       type={fact.field === "releaseDate" ? "date" : "text"}
-                      placeholder={fact.field === "duration" ? "3:02" : fact.field === "listPoints" ? "N/A" : undefined}
+                      placeholder={fact.field === "duration" ? "3:02" : fact.field === "bpm" ? "128" : fact.field === "listPoints" ? "N/A" : undefined}
                       value={fact.value}
                       onChange={(event) => setFact({ ...fact, value: event.target.value })}
                     />
