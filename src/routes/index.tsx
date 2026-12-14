@@ -575,7 +575,7 @@ function CoverImage({ url, className }: { url: string; className?: string }) {
   );
 }
 
-function shrinkCover(file: File): Promise<string> {
+function shrinkCover(file: File, max = 1600, quality = 0.9): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(reader.error ?? new Error("Could not read the image"));
@@ -583,8 +583,11 @@ function shrinkCover(file: File): Promise<string> {
       const raw = String(reader.result || "");
       const img = new Image();
       img.onload = () => {
-        const max = 640;
         const scale = Math.min(1, max / Math.max(img.width, img.height));
+        if (scale === 1 && raw.length < 1_400_000) {
+          resolve(raw);
+          return;
+        }
         const canvas = document.createElement("canvas");
         canvas.width = Math.max(1, Math.round(img.width * scale));
         canvas.height = Math.max(1, Math.round(img.height * scale));
@@ -594,7 +597,7 @@ function shrinkCover(file: File): Promise<string> {
           return;
         }
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL("image/jpeg", 0.82));
+        resolve(canvas.toDataURL("image/jpeg", quality));
       };
       img.onerror = () => resolve(raw);
       img.src = raw;
@@ -606,11 +609,28 @@ function shrinkCover(file: File): Promise<string> {
 function shotStyle(x: number, y: number, zoom: number, rotate = 0): CSSProperties {
   const shift = (zoom - 1) * 42;
   return {
-    objectFit: "cover",
+    objectFit: "contain",
     objectPosition: "center",
     transformOrigin: "center",
     transform: `translate(${((x - 50) / 50) * shift}%, ${((y - 50) / 50) * shift}%) scale(${zoom}) rotate(${rotate}deg)`,
   };
+}
+
+function originalPhoto(value: string) {
+  const text = value.trim();
+  if (!text || text.startsWith("data:") || text.startsWith("blob:")) return text;
+  try {
+    const url = new URL(text);
+    const inner = url.searchParams.get("url");
+    if (inner && /kpopping\.com$/i.test(url.hostname) && url.pathname.includes("kpics-image")) return inner;
+    if (url.searchParams.has("size")) {
+      url.searchParams.delete("size");
+      return url.toString();
+    }
+  } catch {
+    return text;
+  }
+  return text;
 }
 
 function photoSrc(src: string) {
@@ -860,6 +880,14 @@ function GroupProfile({ artist }: { artist: string }) {
   const [bias, setBias] = useState<string | null>(null);
   const drag = useRef<{ x: number; y: number; startX: number; startY: number } | null>(null);
   useEffect(() => {
+    const refreshSaved = () => {
+      setCrops(loadStore(PROFILE_CROP_KEY));
+      setInfo(loadInfo());
+    };
+    window.addEventListener("gyt-roster", refreshSaved);
+    return () => window.removeEventListener("gyt-roster", refreshSaved);
+  }, []);
+  useEffect(() => {
     if (!editing) return;
     document.body.classList.add("modal-open");
     return () => document.body.classList.remove("modal-open");
@@ -886,18 +914,6 @@ function GroupProfile({ artist }: { artist: string }) {
         localStorage.setItem(PROFILE_CROP_KEY, JSON.stringify(crops));
       }
       localStorage.setItem("gyt-lily-photo", "1");
-      window.dispatchEvent(new Event("gyt-roster"));
-    }
-    if (key === "aespa" && localStorage.getItem("gyt-image-reset-v") !== "aespa-1") {
-      const crops = loadStore(PROFILE_CROP_KEY);
-      for (const id of Object.keys(crops)) {
-        if (id.startsWith("aespa:")) delete crops[id];
-      }
-      localStorage.setItem(PROFILE_CROP_KEY, JSON.stringify(crops));
-      const saved = loadRoster();
-      delete saved.aespa;
-      localStorage.setItem(ROSTER_KEY, JSON.stringify(saved));
-      localStorage.setItem("gyt-image-reset-v", "aespa-1");
       window.dispatchEvent(new Event("gyt-roster"));
     }
     setCrops(loadStore(PROFILE_CROP_KEY));
@@ -981,7 +997,8 @@ function GroupProfile({ artist }: { artist: string }) {
   const activeY = activeSaved?.y ?? 50;
   const activeZoom = activeSaved?.zoom ?? 1;
   const activeRotate = activeSaved?.rotate ?? 0;
-  const activePhoto = activeSaved?.photo || active?.photo || "";
+  const rawPhoto = activeSaved?.photo || active?.photo || "";
+  const activePhoto = originalPhoto(rawPhoto);
   const updateActive = (next: Partial<Crop>) => {
     if (!editing) return;
     const all = saveStore(PROFILE_CROP_KEY, artist, editing, {
@@ -1030,7 +1047,7 @@ function GroupProfile({ artist }: { artist: string }) {
             <article key={member.sourceName} className={isBias ? "member-card is-bias" : "member-card"}>
               <div className="member-card-photo">
                 {photo ? (
-                  <SoftPhoto src={photo} style={shotStyle(x, y, zoom, rotate)} />
+                  <SoftPhoto src={originalPhoto(photo)} style={shotStyle(x, y, zoom, rotate)} />
                 ) : (
                   <span className="member-photo is-empty" />
                 )}
@@ -1127,11 +1144,20 @@ function GroupProfile({ artist }: { artist: string }) {
                   <label className="idol-file">Choose image
                     <input type="file" accept="image/*" onChange={(event) => {
                       const file = event.target.files?.[0];
-                      if (!file) return;
-                      shrinkCover(file).then((photo) => updateActive({ photo, x: 50, y: 50, zoom: 1, rotate: 0 })).catch(() => {});
+                      if (!file || !editing) return;
+                      const apply = (photo: string) => updateActive({ photo, x: 50, y: 50, zoom: 1, rotate: 0 });
+                      shrinkCover(file, 2400, 0.92).then((photo) => {
+                        apply(photo);
+                        if (loadStore(PROFILE_CROP_KEY)[cropId(artist, editing)]?.photo === photo) return;
+                        shrinkCover(file, 1280, 0.86).then(apply).catch(() => {});
+                      }).catch(() => {});
                     }} />
                   </label>
-                  <input type="text" value={activePhoto.startsWith("data:") ? "" : activePhoto} placeholder="Image link" onChange={(event) => updateActive({ photo: event.target.value })} />
+                  <input type="text" value={activePhoto.startsWith("data:") ? "" : activePhoto} placeholder="Image link" onChange={(event) => {
+                    const next = originalPhoto(event.target.value);
+                    const ready = /^https?:\/\//.test(next);
+                    updateActive(ready && next !== activePhoto ? { photo: next, x: 50, y: 50, zoom: 1, rotate: 0 } : { photo: event.target.value });
+                  }} />
                 </div>
               </div>
             </div>,
@@ -1713,10 +1739,21 @@ function Home() {
           libraryPause = true;
           if (merged.length) localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
           for (const key of LIBRARY_KEYS) {
-            if (key === STORAGE_KEY || remote[key] === undefined || localStorage.getItem(key)) continue;
+            if (key === STORAGE_KEY || remote[key] === undefined) continue;
             const value = remote[key];
-            if (value && typeof value === "object" && !Object.keys(value as object).length) continue;
-            localStorage.setItem(key, JSON.stringify(value));
+            if (!value || typeof value !== "object" || Array.isArray(value) || !Object.keys(value as object).length) continue;
+            let next: unknown = value;
+            const localRaw = localStorage.getItem(key);
+            if (localRaw) {
+              try {
+                const localValue = JSON.parse(localRaw) as unknown;
+                if (!localValue || typeof localValue !== "object" || Array.isArray(localValue)) continue;
+                next = { ...(value as Record<string, unknown>), ...(localValue as Record<string, unknown>) };
+              } catch {
+                continue;
+              }
+            }
+            localStorage.setItem(key, JSON.stringify(next));
           }
           libraryPause = false;
           if (!dead) setSongs(merged.length ? loadSongs() : remoteSongs);
