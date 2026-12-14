@@ -1588,7 +1588,7 @@ body.modal-open .seam-v {
 }
 
 @container songpage (max-width: 920px) {
-  .fact-row.cols-3, .fact-row.cols-5, .meta-3, .meta-4, .meta-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fact-row.cols-3, .fact-row.cols-5, .fact-row.cols-6, .meta-3, .meta-4, .meta-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fact-sheet .card:nth-child(odd),
   .fact-sheet .count:nth-child(odd) { border-left: 0; }
   .fact-sheet .card:nth-child(n + 3),
@@ -1870,6 +1870,7 @@ body.modal-open .seam-v {
 
 .fact-row.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .fact-row.cols-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.fact-row.cols-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 
 .fact-sheet .card,
 .fact-sheet .count {

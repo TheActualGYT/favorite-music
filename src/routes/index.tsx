@@ -2241,11 +2241,11 @@ function Home() {
     if (key === "year") setYearFilter("");
     if (sortBy !== key) {
       setSortBy(key);
-      setSortDir("asc");
+      setSortDir("desc");
       return;
     }
-    if (sortDir === "asc") {
-      setSortDir("desc");
+    if (sortDir === "desc") {
+      setSortDir("asc");
       return;
     }
     setSortBy("");
@@ -2614,7 +2614,7 @@ function Home() {
                   <strong className="company-name">{selected.company?.replace(/\s*\([^)]*\)/g, "").trim() || "—"}</strong>
                 </div>
               </div>
-              <div className="fact-row cols-5">
+              <div className="fact-row cols-6">
                 <div className="count">
                   <span className="count-label">Song length</span>
                   <strong>{formatDuration(selected.durationMs)}</strong>
@@ -2642,6 +2642,18 @@ function Home() {
                     <strong><CountValue /></strong>
                   </div>
                 )}
+                <div className="count">
+                  <span className="count-label">Popularity</span>
+                  <strong>
+                    <CountValue
+                      value={
+                        typeof selected.spotifyStreams === "number" || typeof selected.youtubeViews === "number"
+                          ? (selected.spotifyStreams || 0) + (selected.youtubeViews || 0)
+                          : undefined
+                      }
+                    />
+                  </strong>
+                </div>
               </div>
               </div>
               <section className="thoughts">
