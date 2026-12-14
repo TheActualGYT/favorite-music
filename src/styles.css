@@ -636,6 +636,14 @@
   margin-top: 0.45rem;
 }
 
+.modal-card.check-card .actions button {
+  flex: 1 1 0;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 0.5rem 0.3rem;
+  text-align: center;
+}
+
 .modal-card.check-card .check-list {
   gap: 0;
 }
