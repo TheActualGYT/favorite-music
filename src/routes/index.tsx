@@ -1672,6 +1672,9 @@ function Home() {
   const [sortBy, setSortBy] = useState<"" | SortKey>("");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [yearFilter, setYearFilter] = useState("");
+  const [clipReset, setClipReset] = useState(0);
+  const filterKey = `${actFilters.join(",")}|${sortBy}|${sortDir}|${yearFilter}`;
+  const filterSeen = useRef(filterKey);
   const [approving, setApproving] = useState(false);
   const [editing, setEditing] = useState(false);
   const [thoughtsEdit, setThoughtsEdit] = useState(false);
@@ -1790,6 +1793,12 @@ function Home() {
       dead = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (filterSeen.current === filterKey) return;
+    filterSeen.current = filterKey;
+    setClipReset((value) => value + 1);
+  }, [filterKey]);
 
   useEffect(() => {
     if (coverFix.current || !songs.length || localStorage.getItem("gyt-cover-fix") === "2") return;
@@ -2057,7 +2066,9 @@ function Home() {
       });
     }
     if (yearFilter) list = list.filter((song) => yearOf(song.releaseDate) === yearFilter);
-    const pending = list.filter((song) => song.pending);
+    const pending = [...list.filter((song) => song.pending)].sort(
+      (a, b) => a.title.localeCompare(b.title, "en", { sensitivity: "base" }) || a.artist.localeCompare(b.artist, "en", { sensitivity: "base" }),
+    );
     let ranked = list.filter((song) => !song.pending);
     const direction = sortDir === "asc" ? 1 : -1;
     const byNumber = (value: (song: Song) => number) => {
@@ -2472,7 +2483,7 @@ function Home() {
                           }}
                         >
                           {selected && song.videoId && !song.previewOff ? (
-                            <HeroClip scope="row" videoId={song.videoId} start={song.clipStart ?? 15} poster={song.posterUrl} />
+                            <HeroClip key={`${song.id}-${clipReset}`} scope="row" videoId={song.videoId} start={song.clipStart ?? 15} poster={song.posterUrl} />
                           ) : null}
                           <span className={song.pending ? "rank is-na" : place < 10 ? "rank is-single" : "rank"}>{song.pending ? "N/A" : `#${place}`}</span>
                           <span className="cover-frame">
@@ -2576,7 +2587,7 @@ function Home() {
                 {selected.posterUrl || (selected.videoId && !selected.previewOff) ? (
                   selected.videoId && !selected.previewOff ? (
                     <HeroClip
-                      key={`${selected.id}-${selected.videoId}-${selected.posterUrl ?? ""}`}
+                      key={`${selected.id}-${selected.videoId}-${selected.posterUrl ?? ""}-${clipReset}`}
                       videoId={selected.videoId}
                       start={selected.clipStart ?? 15}
                       poster={selected.posterUrl}
