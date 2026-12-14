@@ -606,7 +606,13 @@ function shrinkCover(file: File): Promise<string> {
 }
 
 function shotStyle(x: number, y: number, zoom: number, rotate = 0): CSSProperties {
-  return { objectPosition: `${x}% ${y}%`, transform: `scale(${zoom}) rotate(${rotate}deg)` };
+  const shift = (zoom - 1) * 42;
+  return {
+    objectFit: "cover",
+    objectPosition: "center",
+    transformOrigin: "center",
+    transform: `translate(${((x - 50) / 50) * shift}%, ${((y - 50) / 50) * shift}%) scale(${zoom}) rotate(${rotate}deg)`,
+  };
 }
 
 function SoftPhoto({ src, className, style }: { src: string; className?: string; style?: CSSProperties }) {
@@ -847,6 +853,11 @@ function GroupProfile({ artist }: { artist: string }) {
   const [bias, setBias] = useState<string | null>(null);
   const drag = useRef<{ x: number; y: number; startX: number; startY: number } | null>(null);
   useEffect(() => {
+    if (!editing) return;
+    document.body.classList.add("modal-open");
+    return () => document.body.classList.remove("modal-open");
+  }, [editing]);
+  useEffect(() => {
     setBias(loadBias()[key] || null);
     setSolo(knownSolo || loadSolos().has(key));
   }, [key, knownSolo]);
@@ -1061,6 +1072,10 @@ function GroupProfile({ artist }: { artist: string }) {
                   <label>Country<input type="text" value={active.country} onChange={(event) => updateInfo({ country: event.target.value })} /></label>
                 </div>
                 <div className="idol-stage">
+                  <label className="idol-zoom">Zoom
+                    <input type="range" min="1" max="3.2" step="0.02" value={activeZoom} onChange={(event) => updateActive({ zoom: Number(event.target.value) })} />
+                    <em>{activeZoom.toFixed(2)}</em>
+                  </label>
                   <div
                     className="idol-frame"
                     onPointerDown={(event) => {
@@ -1075,37 +1090,30 @@ function GroupProfile({ artist }: { artist: string }) {
                       const rx = dx * Math.cos(rad) - dy * Math.sin(rad);
                       const ry = dx * Math.sin(rad) + dy * Math.cos(rad);
                       updateActive({
-                        x: Math.max(0, Math.min(100, drag.current.x - rx / 2.4)),
-                        y: Math.max(0, Math.min(100, drag.current.y - ry / 2.4)),
+                        x: Math.max(0, Math.min(100, drag.current.x + rx / 1.8)),
+                        y: Math.max(0, Math.min(100, drag.current.y + ry / 1.8)),
                       });
                     }}
                     onPointerUp={() => { drag.current = null; }}
                     onWheel={(event) => {
                       event.preventDefault();
-                      const step = event.deltaY < 0 ? 0.06 : -0.06;
+                      const step = event.deltaY < 0 ? 0.08 : -0.08;
                       updateActive({ zoom: Math.max(1, Math.min(3.2, Math.round((activeZoom + step) * 100) / 100)) });
                     }}
                   >
                     {activePhoto ? <img src={activePhoto} alt="" style={shotStyle(activeX, activeY, activeZoom, activeRotate)} /> : <span>No photo</span>}
                   </div>
-                  <span>Drag to move. Scroll to zoom.</span>
-                </div>
-                <div className="idol-tools">
-                  <label>Zoom
-                    <input type="range" min="1" max="3.2" step="0.02" value={activeZoom} onChange={(event) => updateActive({ zoom: Number(event.target.value) })} />
-                    <em>{activeZoom.toFixed(2)}</em>
-                  </label>
-                  <label>Rotate
+                  <div className="idol-turns">
+                    <button type="button" onClick={() => updateActive({ rotate: Math.round(((((activeRotate - 90) + 180) % 360) + 360) % 360 - 180) })}>↺ 90</button>
+                    <button type="button" onClick={() => updateActive({ x: 50, y: 50, zoom: 1, rotate: 0 })}>Reset</button>
+                    <button type="button" onClick={() => updateActive({ rotate: Math.round(((((activeRotate + 90) + 180) % 360) + 360) % 360 - 180) })}>↻ 90</button>
+                  </div>
+                  <label className="idol-zoom">Rotate
                     <input type="range" min="-180" max="180" step="1" value={activeRotate} onChange={(event) => updateActive({ rotate: Number(event.target.value) })} />
                     <em>{activeRotate}°</em>
                   </label>
-                  <div>
-                    <button type="button" onClick={() => updateActive({ rotate: Math.round(((((activeRotate - 90) + 180) % 360) + 360) % 360 - 180) })}>↺ 90</button>
-                    <button type="button" onClick={() => updateActive({ rotate: Math.round(((((activeRotate + 90) + 180) % 360) + 360) % 360 - 180) })}>↻ 90</button>
-                    <button type="button" onClick={() => updateActive({ x: 50, y: 50, zoom: 1, rotate: 0 })}>Reset</button>
-                  </div>
                 </div>
-                <div className="idol-url">
+                <div className="idol-source">
                   <label className="idol-file">Choose image
                     <input type="file" accept="image/*" onChange={(event) => {
                       const file = event.target.files?.[0];
@@ -1113,7 +1121,7 @@ function GroupProfile({ artist }: { artist: string }) {
                       shrinkCover(file).then((photo) => updateActive({ photo, x: 50, y: 50, zoom: 1, rotate: 0 })).catch(() => {});
                     }} />
                   </label>
-                  <input type="text" value={activePhoto.startsWith("data:") ? "" : activePhoto} placeholder={activePhoto.startsWith("data:") ? "Uploaded image" : "Paste an image link"} onChange={(event) => updateActive({ photo: event.target.value })} />
+                  <input type="text" value={activePhoto.startsWith("data:") ? "" : activePhoto} placeholder="Image link" onChange={(event) => updateActive({ photo: event.target.value })} />
                 </div>
               </div>
             </div>,
@@ -1642,6 +1650,11 @@ function Home() {
     setThoughtsEdit(false);
   }, [selectedId]);
   useEffect(() => {
+    const open = editing || adding || approving || thoughtsEdit;
+    document.body.classList.toggle("modal-open", open);
+    return () => document.body.classList.remove("modal-open");
+  }, [editing, adding, approving, thoughtsEdit]);
+  useEffect(() => {
     if (!filterOpen) return;
     const close = (event: PointerEvent) => {
       const target = event.target as HTMLElement | null;
@@ -1659,6 +1672,8 @@ function Home() {
 
   useEffect(() => {
     let dead = false;
+    const cached = loadSongs();
+    if (cached.length) setSongs(cached);
     (async () => {
       if (localStorage.getItem("gyt-data-wipe") !== DATA_WIPE) {
         libraryPause = true;
@@ -2277,23 +2292,38 @@ function Home() {
                   <div className="filter-pop">
                     <p>Type</p>
                     <div className="filter-types">
-                      {[
-                        ["male-group", "Male group"],
-                        ["female-group", "Female group"],
-                        ["unisex-group", "Unisex group"],
-                        ["soloist", "Soloist"],
-                        ["male-solo", "Male soloist"],
-                        ["female-solo", "Female soloist"],
-                      ].map(([id, label]) => (
-                        <label key={id}>
-                          <input
-                            type="checkbox"
-                            checked={actFilters.includes(id)}
-                            onChange={() => setActFilters((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])}
-                          />
-                          {label}
-                        </label>
-                      ))}
+                      <div>
+                        {[
+                          ["male-group", "Male Group"],
+                          ["female-group", "Female Group"],
+                          ["unisex-group", "Unisex Group"],
+                        ].map(([id, label]) => (
+                          <label key={id}>
+                            <input
+                              type="checkbox"
+                              checked={actFilters.includes(id)}
+                              onChange={() => setActFilters((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])}
+                            />
+                            {label}
+                          </label>
+                        ))}
+                      </div>
+                      <div>
+                        {[
+                          ["male-solo", "Male Soloist"],
+                          ["female-solo", "Female Soloist"],
+                          ["soloist", "Soloist"],
+                        ].map(([id, label]) => (
+                          <label key={id}>
+                            <input
+                              type="checkbox"
+                              checked={actFilters.includes(id)}
+                              onChange={() => setActFilters((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])}
+                            />
+                            {label}
+                          </label>
+                        ))}
+                      </div>
                     </div>
                     <p>Sort</p>
                     {([
@@ -2821,7 +2851,7 @@ function SongForm({
         }}
       >
       <div className="edit-top">
-        <h2>Edit {song.title}</h2>
+        <h2>Edit song - {song.title}</h2>
         <div className="actions">
           <button className="danger" type="button" onClick={onDelete}>Delete</button>
           <button className="ghost" type="button" onClick={onCancel}>Cancel</button>
