@@ -37,6 +37,7 @@ type Song = {
   bpmManual?: boolean;
   bpmAt?: number;
   listPoints?: string;
+  pending?: boolean;
 };
 
 type View =
@@ -200,10 +201,24 @@ function loadSongs(): Song[] {
       bpmManual: song.bpmManual,
       bpmAt: song.bpmAt,
       listPoints: song.listPoints,
+      pending: song.pending === true,
     }));
   } catch {
     return [];
   }
+}
+
+type SortKey = "year" | "streams" | "views" | "length" | "bpm" | "popular";
+
+function songChecks(song: Song) {
+  return [
+    { label: "Track title", done: Boolean(song.title.trim()) },
+    { label: "Artist label", done: Boolean(song.artist.trim()) },
+    { label: "Song length", done: Boolean(song.durationMs) },
+    { label: "Linked video", done: Boolean(song.videoId || song.videoUrl) },
+    { label: "Spotify & YouTube numbers", done: typeof song.spotifyStreams === "number" && typeof song.youtubeViews === "number" },
+    { label: "My Thoughts", done: Boolean(song.notes.trim()) },
+  ];
 }
 
 function averageRating(items: Song[]) {
@@ -1549,7 +1564,9 @@ function Home() {
   const [adding, setAdding] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   const [actFilters, setActFilters] = useState<string[]>([]);
-  const [sortBy, setSortBy] = useState<"" | "year" | "streams" | "views">("");
+  const [sortBy, setSortBy] = useState<"" | SortKey>("");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
+  const [approving, setApproving] = useState(false);
   const [editing, setEditing] = useState(false);
   const [coverColor, setCoverColor] = useState("#a78bfa");
   const closeTimer = useRef<number | null>(null);
@@ -1560,7 +1577,10 @@ function Home() {
   const companyTried = useRef(new Set<number>());
   const bpmPending = useRef(new Set<number>());
   const [fact, setFact] = useState<{ field: "album" | "releaseDate" | "company" | "listPoints" | "duration" | "bpm"; value: string } | null>(null);
-  useEffect(() => setFact(null), [selectedId]);
+  useEffect(() => {
+    setFact(null);
+    setApproving(false);
+  }, [selectedId]);
   useEffect(() => {
     if (!filterOpen) return;
     const close = (event: PointerEvent) => {
@@ -1912,15 +1932,29 @@ function Home() {
         return false;
       });
     }
+    const pending = list.filter((song) => song.pending);
+    let ranked = list.filter((song) => !song.pending);
+    const direction = sortDir === "asc" ? 1 : -1;
+    const byNumber = (value: (song: Song) => number) => {
+      ranked = [...ranked].sort((a, b) => {
+        const av = value(a);
+        const bv = value(b);
+        if (!av || !bv) return !av === !bv ? 0 : !av ? 1 : -1;
+        return (av - bv) * direction;
+      });
+    };
     if (sortBy === "year") {
-      list = [...list].sort((a, b) => (b.releaseDate || "").localeCompare(a.releaseDate || ""));
-    } else if (sortBy === "streams") {
-      list = [...list].sort((a, b) => (b.spotifyStreams || 0) - (a.spotifyStreams || 0));
-    } else if (sortBy === "views") {
-      list = [...list].sort((a, b) => (b.youtubeViews || 0) - (a.youtubeViews || 0));
-    }
-    return list;
-  }, [songs, q, actFilters, sortBy]);
+      ranked = [...ranked].sort((a, b) => {
+        if (!a.releaseDate || !b.releaseDate) return !a.releaseDate === !b.releaseDate ? 0 : !a.releaseDate ? 1 : -1;
+        return a.releaseDate.localeCompare(b.releaseDate) * direction;
+      });
+    } else if (sortBy === "streams") byNumber((song) => song.spotifyStreams || 0);
+    else if (sortBy === "views") byNumber((song) => song.youtubeViews || 0);
+    else if (sortBy === "length") byNumber((song) => song.durationMs || 0);
+    else if (sortBy === "bpm") byNumber((song) => song.bpm || 0);
+    else if (sortBy === "popular") byNumber((song) => (song.spotifyStreams || 0) + (song.youtubeViews || 0));
+    return [...ranked, ...pending];
+  }, [songs, q, actFilters, sortBy, sortDir]);
 
   const artistRows = useMemo(() => {
     const map = new Map<string, Song[]>();
@@ -2052,10 +2086,35 @@ function Home() {
     if (artistChanged) companyTried.current.delete(updated.id);
     if (changedLookup) bpmPending.current.delete(updated.id);
     const rest = songs.filter((song) => song.id !== updated.id);
-    const index = Math.max(0, Math.min(position - 1, rest.length));
-    rest.splice(index, 0, nextSong);
-    persist(rest);
+    const ranked = rest.filter((song) => !song.pending);
+    const waiting = rest.filter((song) => song.pending);
+    if (nextSong.pending) {
+      persist([...ranked, ...waiting, nextSong]);
+    } else {
+      const index = Math.max(0, Math.min(position - 1, ranked.length));
+      ranked.splice(index, 0, nextSong);
+      persist([...ranked, ...waiting]);
+    }
     setEditing(false);
+  }
+
+  function approveSong(id: number) {
+    const song = songs.find((item) => item.id === id);
+    if (!song || songChecks(song).some((item) => !item.done)) return;
+    const rest = songs.filter((item) => item.id !== id);
+    const ranked = rest.filter((item) => !item.pending);
+    const waiting = rest.filter((item) => item.pending);
+    persist([...ranked, { ...song, pending: false }, ...waiting]);
+    setApproving(false);
+  }
+
+  function chooseSort(key: SortKey, dir: "asc" | "desc") {
+    if (sortBy === key && sortDir === dir) {
+      setSortBy("");
+      return;
+    }
+    setSortBy(key);
+    setSortDir(dir);
   }
 
   return (
@@ -2147,37 +2206,42 @@ function Home() {
                 {filterOpen ? (
                   <div className="filter-pop">
                     <p>Type</p>
-                    {[
-                      ["male-group", "Male group"],
-                      ["female-group", "Female group"],
-                      ["unisex-group", "Unisex group"],
-                      ["soloist", "Soloist"],
-                      ["male-solo", "Male soloist"],
-                      ["female-solo", "Female soloist"],
-                    ].map(([id, label]) => (
-                      <label key={id}>
-                        <input
-                          type="checkbox"
-                          checked={actFilters.includes(id)}
-                          onChange={() => setActFilters((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])}
-                        />
-                        {label}
-                      </label>
-                    ))}
+                    <div className="filter-types">
+                      {[
+                        ["male-group", "Male group"],
+                        ["female-group", "Female group"],
+                        ["unisex-group", "Unisex"],
+                        ["soloist", "Soloist"],
+                        ["male-solo", "Male solo"],
+                        ["female-solo", "Female solo"],
+                      ].map(([id, label]) => (
+                        <label key={id}>
+                          <input
+                            type="checkbox"
+                            checked={actFilters.includes(id)}
+                            onChange={() => setActFilters((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])}
+                          />
+                          {label}
+                        </label>
+                      ))}
+                    </div>
                     <p>Sort</p>
-                    {[
-                      ["year", "Year release"],
-                      ["streams", "Most streamed"],
-                      ["views", "Most viewed"],
-                    ].map(([id, label]) => (
-                      <label key={id}>
-                        <input
-                          type="checkbox"
-                          checked={sortBy === id}
-                          onChange={() => setSortBy((current) => current === id ? "" : id as "year" | "streams" | "views")}
-                        />
-                        {label}
-                      </label>
+                    {([
+                      ["year", "Year"],
+                      ["streams", "Streamed"],
+                      ["views", "Viewed"],
+                      ["length", "Length"],
+                      ["bpm", "BPM"],
+                      ["popular", "Popular"],
+                    ] as [SortKey, string][]).map(([id, label]) => (
+                      <div key={id} className="sort-row">
+                        <span>
+                          {label}
+                          {sortBy === id ? <em>({sortDir === "asc" ? "ascending" : "descending"})</em> : null}
+                        </span>
+                        <button type="button" className={sortBy === id && sortDir === "asc" ? "is-on" : undefined} aria-label={`${label} ascending`} onClick={() => chooseSort(id, "asc")}>↑</button>
+                        <button type="button" className={sortBy === id && sortDir === "desc" ? "is-on" : undefined} aria-label={`${label} descending`} onClick={() => chooseSort(id, "desc")}>↓</button>
+                      </div>
                     ))}
                   </div>
                 ) : null}
@@ -2208,10 +2272,11 @@ function Home() {
             ) : (
               <div
                 className="list"
-                style={{ "--rank-digits": String(Math.max(1, String(songs.length).length)) } as CSSProperties}
+                style={{ "--rank-digits": String(Math.max(1, String(songs.filter((song) => !song.pending).length).length)) } as CSSProperties}
               >
-                {filteredSongs.map((song, index) => {
+                {filteredSongs.filter((song) => !song.pending).map((song) => {
                   const selected = song.id === selectedId;
+                  const place = songs.filter((item) => !item.pending).findIndex((item) => item.id === song.id) + 1;
                   return (
                   <div
                     key={song.id}
@@ -2234,7 +2299,59 @@ function Home() {
                     {selected && song.videoId ? (
                       <HeroClip scope="row" videoId={song.videoId} start={song.clipStart ?? 15} />
                     ) : null}
-                    <span className={(songs.findIndex((item) => item.id === song.id) + 1) < 10 ? "rank is-single" : "rank"}>#{songs.findIndex((item) => item.id === song.id) + 1}</span>
+                    <span className={place < 10 ? "rank is-single" : "rank"}>#{place}</span>
+                    <span className="cover-frame">
+                      {song.coverUrl ? (
+                        <CoverImage className="cover" url={song.coverUrl} />
+                      ) : (
+                        <span className="cover cover-fallback" aria-hidden="true">
+                          {song.title.slice(0, 1)}
+                        </span>
+                      )}
+                    </span>
+                    <div className="row-copy">
+                      <div className="row-title">{song.title}</div>
+                      <div className="row-sub">{song.artist}</div>
+                    </div>
+                    {selected ? null : (
+                      <div className="row-rating">
+                        {song.rating > 0 ? (
+                          <>
+                            <span className="row-sub">RATING</span>
+                            <Stars rating={song.rating} className="row-stars" />
+                          </>
+                        ) : null}
+                      </div>
+                    )}
+                  </div>
+                  );
+                })}
+                {filteredSongs.some((song) => song.pending) ? <div className="pending-label">Pending</div> : null}
+                {filteredSongs.filter((song) => song.pending).map((song) => {
+                  const selected = song.id === selectedId;
+                  return (
+                  <div
+                    key={song.id}
+                    className={selected ? "row is-selected is-pending" : "row is-pending"}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => {
+                      setSelectedId(song.id);
+                      setGroupName(null);
+                      setEditing(false);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setSelectedId(song.id);
+                        setGroupName(null);
+                      }
+                    }}
+                  >
+                    {selected && song.videoId ? (
+                      <HeroClip scope="row" videoId={song.videoId} start={song.clipStart ?? 15} />
+                    ) : null}
+                    <span className="rank is-na">N/A</span>
                     <span className="cover-frame">
                       {song.coverUrl ? (
                         <CoverImage className="cover" url={song.coverUrl} />
@@ -2340,7 +2457,7 @@ function Home() {
                 ) : null}
                 {selected.coverUrl ? <CoverImage className="detail-cover" url={selected.coverUrl} /> : null}
                 <div className="detail-copy">
-                  <div className="detail-rank">#{songs.findIndex((song) => song.id === selected.id) + 1}</div>
+                  <div className="detail-rank">{selected.pending ? "N/A" : `#${songs.filter((song) => !song.pending).findIndex((song) => song.id === selected.id) + 1}`}</div>
                   <h1>{selected.title}</h1>
                   <p className="byline">{selected.artist}</p>
                   {selected.rating > 0 ? <Stars rating={selected.rating} className="detail-stars" /> : null}
@@ -2493,6 +2610,11 @@ function Home() {
                 </div>
               ) : null}
               <GroupProfile artist={primaryArtist(selected.artist)} />
+              {selected.pending ? (
+                <button type="button" className="approve-btn" onClick={() => setApproving(true)}>
+                  Approve
+                </button>
+              ) : null}
             </article>
           ) : groupName && showingArtists ? (
             <GroupDetail
@@ -2530,18 +2652,23 @@ function Home() {
 
       {adding ? (
         <AddModal
-          nextPosition={songs.length + 1}
           onClose={() => setAdding(false)}
-          onSave={(song, position) => {
-            const next = [...songs];
-            const index = Math.max(0, Math.min(position - 1, next.length));
-            next.splice(index, 0, song);
-            persist(next);
+          onSave={(song) => {
+            const ranked = songs.filter((item) => !item.pending);
+            const waiting = songs.filter((item) => item.pending);
+            persist([...ranked, ...waiting, song]);
             setView("top-songs");
             setSelectedId(song.id);
             setGroupName(null);
             setAdding(false);
           }}
+        />
+      ) : null}
+      {approving && selected?.pending ? (
+        <ApproveCheck
+          song={selected}
+          onClose={() => setApproving(false)}
+          onApprove={() => approveSong(selected.id)}
         />
       ) : null}
     </div>
@@ -2728,9 +2855,11 @@ function SongForm({
           name="position"
           type="number"
           min={1}
-          max={total}
-          defaultValue={position}
-          required
+          max={Math.max(1, total)}
+          defaultValue={song.pending ? "" : position}
+          placeholder={song.pending ? "After approval" : undefined}
+          disabled={song.pending}
+          required={!song.pending}
         />
       </div>
       <div className="actions">
@@ -2753,11 +2882,9 @@ function SongForm({
 function AddModal({
   onClose,
   onSave,
-  nextPosition,
 }: {
   onClose: () => void;
-  onSave: (song: Song, position: number) => void;
-  nextPosition: number;
+  onSave: (song: Song) => void;
 }) {
   const [busy, setBusy] = useState(false);
 
@@ -2771,26 +2898,21 @@ function AddModal({
       fetchVideo(title, primaryArtist(artist)),
       lookupCompany(primaryArtist(artist), title),
     ]);
-    const position = Number(form.get("position") ?? nextPosition);
-    const clipStart = parseTimestamp(String(form.get("clipStart") ?? ""));
-    onSave(
-      {
-        id: Date.now(),
-        title,
-        artist,
-        album: track?.album ?? "",
-        releaseDate: track?.releaseDate ?? "",
-        rating: ratingFrom(form.get("rating")),
-        notes: String(form.get("notes") ?? "").trim(),
-        coverUrl: track?.coverUrl,
-        videoId: videoId ?? undefined,
-        clipStart,
-        durationMs: track?.durationMs,
-        company: label?.company?.replace(/\s*\([^)]*\)/g, "").trim(),
-        subLabel: undefined,
-      },
-      Number.isFinite(position) ? position : nextPosition,
-    );
+    onSave({
+      id: Date.now(),
+      title,
+      artist,
+      album: track?.album ?? "",
+      releaseDate: track?.releaseDate ?? "",
+      rating: 0,
+      notes: "",
+      coverUrl: track?.coverUrl,
+      videoId: videoId ?? undefined,
+      durationMs: track?.durationMs,
+      company: label?.company?.replace(/\s*\([^)]*\)/g, "").trim(),
+      subLabel: undefined,
+      pending: true,
+    });
   }
 
   return (
@@ -2812,34 +2934,6 @@ function AddModal({
           <label htmlFor="artist">Artist</label>
           <input id="artist" name="artist" required />
         </div>
-        <div className="field">
-          <label htmlFor="rating">Rating</label>
-          <select id="rating" name="rating" defaultValue="none">
-            <option value="none">No rating</option>
-            <option value="5">★★★★★ (5)</option>
-            <option value="4.5">★★★★½ (4.5)</option>
-            <option value="4">★★★★☆ (4)</option>
-            <option value="3.5">★★★½☆ (3.5)</option>
-            <option value="3">★★★☆☆ (3)</option>
-            <option value="2.5">★★½☆☆ (2.5)</option>
-            <option value="2">★★☆☆☆ (2)</option>
-            <option value="1.5">★½☆☆☆ (1.5)</option>
-            <option value="1">★☆☆☆☆ (1)</option>
-            <option value="0.5">½☆☆☆☆ (0.5)</option>
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor="clipStart">MV Preview</label>
-          <input id="clipStart" name="clipStart" placeholder="0:00.0" />
-        </div>
-        <div className="field">
-          <label htmlFor="notes">Notes</label>
-          <textarea id="notes" name="notes" />
-        </div>
-        <div className="field">
-          <label htmlFor="position">List placement</label>
-          <input id="position" name="position" type="number" min={1} defaultValue={nextPosition} required />
-        </div>
         <div className="actions">
           <button className="primary" type="submit" disabled={busy}>
             {busy ? "Looking up..." : "Add Song"}
@@ -2851,4 +2945,33 @@ function AddModal({
       </form>
     </div>
   );
+}
+
+function ApproveCheck({ song, onClose, onApprove }: { song: Song; onClose: () => void; onApprove: () => void }) {
+  const checks = songChecks(song);
+  const ready = checks.every((item) => item.done);
+  const card = (
+    <div className="modal" role="presentation" onClick={onClose}>
+      <div className="modal-card check-card" onClick={(event) => event.stopPropagation()}>
+        <h2>Approve</h2>
+        <ul className="check-list">
+          {checks.map((item) => (
+            <li key={item.label} className={item.done ? "is-done" : "is-missing"}>
+              <span>{item.done ? "✓" : "–"}</span>
+              {item.label}
+            </li>
+          ))}
+        </ul>
+        <div className="actions">
+          <button className="primary" type="button" disabled={!ready} onClick={onApprove}>
+            {ready ? "Add to list" : "Still missing"}
+          </button>
+          <button className="ghost" type="button" onClick={onClose}>
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+  return typeof document === "undefined" ? card : createPortal(card, document.body);
 }
