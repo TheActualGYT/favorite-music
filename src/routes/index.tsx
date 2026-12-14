@@ -82,6 +82,21 @@ const MENUS = [
   },
 ];
 
+const DATA_WIPE = "clear-1";
+
+function emptyLibrary() {
+  return {
+    favoriteSongs: [],
+    "gyt-group-roster": {},
+    "gyt-bias": {},
+    "gyt-member-colors": {},
+    "gyt-idol-photos": {},
+    "gyt-profile-crops": {},
+    "gyt-lyric-crops": {},
+    "gyt-profile-info": {},
+  };
+}
+
 function libraryEndpoint() {
   if (typeof window === "undefined") return "/api/library";
   const host = window.location.hostname;
@@ -1565,6 +1580,20 @@ function Home() {
   useEffect(() => {
     let dead = false;
     (async () => {
+      if (localStorage.getItem("gyt-data-wipe") !== DATA_WIPE) {
+        libraryPause = true;
+        for (const key of LIBRARY_KEYS) localStorage.removeItem(key);
+        localStorage.removeItem("gyt-solo-artists");
+        localStorage.setItem("gyt-data-wipe", DATA_WIPE);
+        libraryPause = false;
+        if (!dead) setSongs([]);
+        await fetch(libraryEndpoint(), {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ data: emptyLibrary() }),
+        }).catch(() => {});
+        return;
+      }
       const local = snapshotLibrary();
       try {
         const response = await fetch(libraryEndpoint());
