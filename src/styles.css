@@ -558,25 +558,29 @@
 
 .check-head {
   display: flex;
-  align-items: flex-start;
+  align-items: baseline;
   justify-content: space-between;
   gap: 1rem;
 }
 
-.check-side {
+.check-place-row {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 0.28rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-top: 0.28rem;
+  padding-top: 0.42rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  color: #ececec;
+  font-size: 0.74rem;
 }
 
 .check-place {
-  display: block;
-  width: 3.2rem;
+  width: 3rem;
   height: 1.4rem;
   margin: 0;
   box-sizing: border-box;
-  border: 1px solid rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.42);
   border-radius: 0.35rem;
   background: #101010;
   color: #fff;

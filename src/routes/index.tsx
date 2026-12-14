@@ -3025,21 +3025,7 @@ function ApproveCheck({ song, rankedCount, onClose, onApprove }: { song: Song; r
       <div className="modal-card check-card" onClick={(event) => event.stopPropagation()}>
         <div className="check-head">
           <h2>Approve</h2>
-          <div className="check-side">
-            <span>{doneCount}/{checks.length}</span>
-            <input
-              className="check-place"
-              type="number"
-              min={1}
-              max={maxPlace}
-              inputMode="numeric"
-              value={place}
-              placeholder="#"
-              aria-label="Placement"
-              required
-              onChange={(event) => setPlace(event.target.value)}
-            />
-          </div>
+          <span>{doneCount}/{checks.length}</span>
         </div>
         <p className="modal-note">{song.title} · {song.artist}</p>
         <ul className="check-list">
@@ -3050,6 +3036,21 @@ function ApproveCheck({ song, rankedCount, onClose, onApprove }: { song: Song; r
             </li>
           ))}
         </ul>
+        <label className="check-place-row">
+          Placement
+          <input
+            className="check-place"
+            type="number"
+            min={1}
+            max={maxPlace}
+            inputMode="numeric"
+            value={place}
+            placeholder="#"
+            aria-label="Placement"
+            required
+            onChange={(event) => setPlace(event.target.value)}
+          />
+        </label>
         <div className="actions">
           <button className="ghost" type="button" onClick={onClose}>
             Close
