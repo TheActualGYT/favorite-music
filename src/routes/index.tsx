@@ -606,10 +606,10 @@ function shrinkCover(file: File, max = 1600, quality = 0.9): Promise<string> {
   });
 }
 
-function shotStyle(x: number, y: number, zoom: number, rotate = 0): CSSProperties {
+function shotStyle(x: number, y: number, zoom: number, rotate = 0, custom = false): CSSProperties {
   const shift = (zoom - 1) * 42;
   return {
-    objectFit: "contain",
+    objectFit: custom ? "contain" : "cover",
     objectPosition: "center",
     transformOrigin: "center",
     transform: `translate(${((x - 50) / 50) * shift}%, ${((y - 50) / 50) * shift}%) scale(${zoom}) rotate(${rotate}deg)`,
@@ -1047,7 +1047,7 @@ function GroupProfile({ artist }: { artist: string }) {
             <article key={member.sourceName} className={isBias ? "member-card is-bias" : "member-card"}>
               <div className="member-card-photo">
                 {photo ? (
-                  <SoftPhoto src={originalPhoto(photo)} style={shotStyle(x, y, zoom, rotate)} />
+                  <SoftPhoto src={originalPhoto(photo)} style={shotStyle(x, y, zoom, rotate, Boolean(saved?.photo))} />
                 ) : (
                   <span className="member-photo is-empty" />
                 )}
@@ -1123,7 +1123,7 @@ function GroupProfile({ artist }: { artist: string }) {
                       updateActive({ zoom: Math.max(1, Math.min(3.2, Math.round((activeZoom + step) * 100) / 100)) });
                     }}
                   >
-                    {activePhoto ? <SoftPhoto src={activePhoto} style={shotStyle(activeX, activeY, activeZoom, activeRotate)} /> : <span>No photo</span>}
+                    {activePhoto ? <SoftPhoto src={activePhoto} style={shotStyle(activeX, activeY, activeZoom, activeRotate, Boolean(activeSaved?.photo))} /> : <span>No photo</span>}
                     <div className="idol-frame" />
                   </div>
                   <div className="idol-turns">
