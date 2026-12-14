@@ -102,10 +102,7 @@ function emptyLibrary() {
 }
 
 function libraryEndpoint() {
-  if (typeof window === "undefined") return "/api/library";
-  const host = window.location.hostname;
-  if (host === "localhost" || host === "127.0.0.1" || host.endsWith("vercel.app")) return "/api/library";
-  return "https://favorite-music.vercel.app/api/library";
+  return "/api/library";
 }
 
 function snapshotLibrary() {
@@ -691,8 +688,8 @@ const FLAGS: Record<string, string> = {
   uk: "gb",
 };
 
-function flagSrc(country: string) {
-  const code = FLAGS[country.toLowerCase().trim()] ?? "";
+function flagSrc(country?: string) {
+  const code = FLAGS[(country || "").toLowerCase().trim()] ?? "";
   return code ? `https://flagcdn.com/w40/${code}.png` : "";
 }
 
@@ -1453,7 +1450,7 @@ function HeroClip({ videoId, start = 15, scope = "hero", poster }: { videoId: st
         </div>
       ))}
       <div className={covered ? `clip-cover${instant ? " is-instant" : ""}` : "clip-cover is-off"}>
-        {poster ? <CoverImage className="is-still" url={poster} /> : <img src={posterSrc} alt="" />}
+        {poster ? <img className="is-still" src={poster.startsWith("data:") || poster.startsWith("/") ? poster : `/api/cover?url=${encodeURIComponent(poster)}`} alt="" /> : <img src={posterSrc} alt="" />}
       </div>
     </div>
   );
@@ -1675,27 +1672,14 @@ function Home() {
     const cached = loadSongs();
     if (cached.length) setSongs(cached);
     (async () => {
-      if (localStorage.getItem("gyt-data-wipe") !== DATA_WIPE) {
-        libraryPause = true;
-        for (const key of LIBRARY_KEYS) localStorage.removeItem(key);
-        localStorage.removeItem("gyt-solo-artists");
-        localStorage.setItem("gyt-data-wipe", DATA_WIPE);
-        libraryPause = false;
-        if (!dead) setSongs([]);
-        await fetch(libraryEndpoint(), {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ data: emptyLibrary() }),
-        }).catch(() => {});
-        return;
-      }
       const local = snapshotLibrary();
       try {
         const response = await fetch(libraryEndpoint());
         const remote = response.ok ? ((await response.json()) as Record<string, unknown>) : {};
+        if (dead) return;
         noteRev(Number(remote.__rev) || 0);
         delete remote.__rev;
-        if (dead || remote.error) {
+        if (remote.error) {
           setSongs(loadSongs());
           return;
         }
@@ -1717,20 +1701,21 @@ function Home() {
           if (merged.length) localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
           for (const key of LIBRARY_KEYS) {
             if (key === STORAGE_KEY || remote[key] === undefined || localStorage.getItem(key)) continue;
-            localStorage.setItem(key, JSON.stringify(remote[key]));
+            const value = remote[key];
+            if (value && typeof value === "object" && !Object.keys(value as object).length) continue;
+            localStorage.setItem(key, JSON.stringify(value));
           }
           libraryPause = false;
-          setSongs(loadSongs());
+          if (!dead) setSongs(merged.length ? loadSongs() : remoteSongs);
           window.dispatchEvent(new Event("gyt-roster"));
-          if (merged.length) flushLibrarySave();
           return;
         }
-        setSongs(loadSongs());
+        if (!dead) setSongs(loadSongs());
         if (libraryHasEntries(local)) {
           await fetch(libraryEndpoint(), {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ data: local }),
+            body: JSON.stringify({ data: local, rev: takeRev() }),
           });
         }
       } catch {
@@ -2524,13 +2509,21 @@ function Home() {
           {selected ? (
             <article className="detail" style={{ "--cover": coverColor } as CSSProperties}>
               <div className="detail-hero">
-                {selected.videoId && !selected.previewOff ? (
-                  <HeroClip
-                    key={`${selected.id}-${selected.videoId}-${selected.posterUrl ?? ""}`}
-                    videoId={selected.videoId}
-                    start={selected.clipStart ?? 15}
-                    poster={selected.posterUrl}
-                  />
+                {selected.posterUrl || (selected.videoId && !selected.previewOff) ? (
+                  selected.videoId && !selected.previewOff ? (
+                    <HeroClip
+                      key={`${selected.id}-${selected.videoId}-${selected.posterUrl ?? ""}`}
+                      videoId={selected.videoId}
+                      start={selected.clipStart ?? 15}
+                      poster={selected.posterUrl}
+                    />
+                  ) : (
+                    <div className="hero-clip" aria-hidden="true">
+                      <div className="clip-cover">
+                        <img className="is-still" src={selected.posterUrl!.startsWith("data:") || selected.posterUrl!.startsWith("/") ? selected.posterUrl : `/api/cover?url=${encodeURIComponent(selected.posterUrl!)}`} alt="" />
+                      </div>
+                    </div>
+                  )
                 ) : null}
                 {selected.coverUrl ? <CoverImage className="detail-cover" url={selected.coverUrl} /> : null}
                 <div className="detail-copy">
@@ -2793,15 +2786,9 @@ function SongForm({
     }
     const videoChanged = nextVideoId !== song.videoId;
     const coverLink = String(form.get("coverUrl") ?? "").trim();
-    const coverFile = form.get("coverFile");
-    let coverUrl = coverLink || song.coverUrl;
-    if (coverFile instanceof File && coverFile.size) {
-      coverUrl = await shrinkCover(coverFile);
-    }
+    const coverUrl = coverLink || undefined;
     const posterLink = String(form.get("posterUrl") ?? "").trim();
-    const posterFile = form.get("posterFile");
-    let posterUrl = posterLink || (song.posterUrl?.startsWith("data:") ? song.posterUrl : undefined);
-    if (posterFile instanceof File && posterFile.size) posterUrl = await shrinkCover(posterFile);
+    const posterUrl = posterLink || undefined;
     const reactionUrl = String(form.get("reactionUrl") ?? "").trim();
     const company = String(form.get("company") ?? "").trim();
     const durationRaw = String(form.get("duration") ?? "").trim();
@@ -2894,10 +2881,8 @@ function SongForm({
       </div>
       <div className="field span-2"><label htmlFor="edit-video">YouTube</label><input id="edit-video" name="videoUrl" placeholder="Music video link" defaultValue={song.videoUrl ?? ""} /></div>
       <div className="field span-2"><label htmlFor="edit-reaction">Reaction</label><input id="edit-reaction" name="reactionUrl" placeholder="Reaction link" defaultValue={song.reactionUrl ?? ""} /></div>
-      <div className="field span-3"><label htmlFor="edit-poster">Preview image</label><input id="edit-poster" name="posterUrl" defaultValue={song.posterUrl?.startsWith("data:") ? "" : song.posterUrl ?? ""} placeholder="Image link" /></div>
-      <div className="field"><span>Image file</span><label className="file-pick">Choose file<input id="edit-poster-file" name="posterFile" type="file" accept="image/*" /></label></div>
-      <div className="field span-3"><label htmlFor="edit-cover">Cover</label><input id="edit-cover" name="coverUrl" defaultValue={song.coverUrl ?? ""} placeholder="Image link" /></div>
-      <div className="field"><span>File</span><label className="file-pick">Choose file<input id="edit-cover-file" name="coverFile" type="file" accept="image/*" /></label></div>
+      <div className="field span-4"><label htmlFor="edit-poster">Preview image</label><input id="edit-poster" name="posterUrl" defaultValue={song.posterUrl?.startsWith("data:") ? "" : song.posterUrl ?? ""} placeholder="Image link" /></div>
+      <div className="field span-4"><label htmlFor="edit-cover">Cover</label><input id="edit-cover" name="coverUrl" defaultValue={song.coverUrl ?? ""} placeholder="Image link" /></div>
       </div>
       </form>
     </div>
