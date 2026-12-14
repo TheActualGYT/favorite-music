@@ -2213,13 +2213,16 @@ function Home() {
     setEditing(false);
   }
 
-  function approveSong(id: number) {
+  function approveSong(id: number, place: number) {
     const song = songs.find((item) => item.id === id);
     if (!song || songChecks(song).some((item) => !item.done)) return;
+    if (!Number.isInteger(place) || place < 1) return;
     const rest = songs.filter((item) => item.id !== id);
     const ranked = rest.filter((item) => !item.pending);
     const waiting = rest.filter((item) => item.pending);
-    persist([...ranked, { ...song, pending: false }, ...waiting]);
+    const index = Math.min(place - 1, ranked.length);
+    ranked.splice(index, 0, { ...song, pending: false });
+    persist([...ranked, ...waiting]);
     setApproving(false);
   }
 
@@ -2757,8 +2760,9 @@ function Home() {
       {approving && selected?.pending ? (
         <ApproveCheck
           song={selected}
+          rankedCount={songs.filter((item) => !item.pending).length}
           onClose={() => setApproving(false)}
-          onApprove={() => approveSong(selected.id)}
+          onApprove={(place) => approveSong(selected.id, place)}
         />
       ) : null}
     </div>
@@ -3008,10 +3012,14 @@ function AddModal({
   );
 }
 
-function ApproveCheck({ song, onClose, onApprove }: { song: Song; onClose: () => void; onApprove: () => void }) {
+function ApproveCheck({ song, rankedCount, onClose, onApprove }: { song: Song; rankedCount: number; onClose: () => void; onApprove: (place: number) => void }) {
   const checks = songChecks(song);
   const doneCount = checks.filter((item) => item.done).length;
-  const ready = doneCount === checks.length;
+  const maxPlace = rankedCount + 1;
+  const [place, setPlace] = useState("");
+  const placeNum = Number(place);
+  const placeReady = place.trim() !== "" && Number.isInteger(placeNum) && placeNum >= 1 && placeNum <= maxPlace;
+  const ready = doneCount === checks.length && placeReady;
   const card = (
     <div className="modal" role="presentation" onClick={onClose}>
       <div className="modal-card check-card" onClick={(event) => event.stopPropagation()}>
@@ -3028,11 +3036,24 @@ function ApproveCheck({ song, onClose, onApprove }: { song: Song; onClose: () =>
             </li>
           ))}
         </ul>
+        <label className="check-place">
+          Placement
+          <input
+            type="number"
+            min={1}
+            max={maxPlace}
+            inputMode="numeric"
+            value={place}
+            placeholder={`1–${maxPlace}`}
+            required
+            onChange={(event) => setPlace(event.target.value)}
+          />
+        </label>
         <div className="actions">
           <button className="ghost" type="button" onClick={onClose}>
             Close
           </button>
-          <button className="primary" type="button" disabled={!ready} onClick={onApprove}>
+          <button className="primary" type="button" disabled={!ready} onClick={() => onApprove(placeNum)}>
             {ready ? "Add to list" : "Still missing"}
           </button>
         </div>

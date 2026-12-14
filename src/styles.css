@@ -651,6 +651,34 @@
   color: #ff5c5c;
 }
 
+.check-place {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.45rem;
+  color: #ececec;
+  font-size: 0.74rem;
+}
+
+.check-place input {
+  width: 4.4rem;
+  height: 1.45rem;
+  box-sizing: border-box;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 0.35rem;
+  background: #101010;
+  color: #fff;
+  font: inherit;
+  font-size: 0.78rem;
+  text-align: center;
+}
+
+.check-place input:focus {
+  outline: none;
+  border-color: rgba(255, 255, 255, 0.7);
+}
+
 .sidebar-head h2 {
   margin: 0;
   font-size: 1.05rem;
