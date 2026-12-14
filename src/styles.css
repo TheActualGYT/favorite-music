@@ -572,14 +572,11 @@
 
 .check-place {
   display: block;
+  width: 3.2rem;
+  height: 1.4rem;
   margin: 0;
-}
-
-.check-place input {
-  width: 3.4rem;
-  height: 1.35rem;
   box-sizing: border-box;
-  border: 1px solid rgba(255, 255, 255, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.55);
   border-radius: 0.35rem;
   background: #101010;
   color: #fff;
@@ -588,9 +585,9 @@
   text-align: center;
 }
 
-.check-place input:focus {
+.check-place:focus {
   outline: none;
-  border-color: rgba(255, 255, 255, 0.7);
+  border-color: #fff;
 }
 
 .check-head h2,
