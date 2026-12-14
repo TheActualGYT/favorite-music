@@ -138,15 +138,28 @@ function queueLibrarySave() {
   libraryTimer = window.setTimeout(flushLibrarySave, 200);
 }
 
+function noteRev(value: number) {
+  if (!Number.isFinite(value) || value <= 0) return;
+  const current = Number(localStorage.getItem("gyt-save-rev") || "0");
+  if (value > current) localStorage.setItem("gyt-save-rev", String(Math.floor(value)));
+}
+
+function takeRev() {
+  const next = Number(localStorage.getItem("gyt-save-rev") || "0") + 1;
+  localStorage.setItem("gyt-save-rev", String(next));
+  return next;
+}
+
 function flushLibrarySave() {
   if (libraryPause || typeof window === "undefined") return;
   window.clearTimeout(libraryTimer);
   const data = snapshotLibrary();
   if (!libraryHasEntries(data) && !Array.isArray(data[STORAGE_KEY])) return;
+  const rev = takeRev();
   void fetch(libraryEndpoint(), {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ data }),
+    body: JSON.stringify({ data, rev }),
     keepalive: true,
   }).catch(() => {});
 }
@@ -225,6 +238,10 @@ function songChecks(song: Song) {
     { label: "Spotify & YouTube numbers", done: typeof song.spotifyStreams === "number" && typeof song.youtubeViews === "number" },
     { label: "My Thoughts", done: Boolean(song.notes.trim()) },
   ];
+}
+
+function yearOf(value?: string) {
+  return String(value || "").match(/\d{4}/)?.[0] || "";
 }
 
 function averageRating(items: Song[]) {
@@ -1630,6 +1647,8 @@ function Home() {
       try {
         const response = await fetch(libraryEndpoint());
         const remote = response.ok ? ((await response.json()) as Record<string, unknown>) : {};
+        noteRev(Number(remote.__rev) || 0);
+        delete remote.__rev;
         if (dead || remote.error) {
           setSongs(loadSongs());
           return;
@@ -1945,7 +1964,7 @@ function Home() {
         return false;
       });
     }
-    if (yearFilter) list = list.filter((song) => (song.releaseDate || "").startsWith(yearFilter));
+    if (yearFilter) list = list.filter((song) => yearOf(song.releaseDate) === yearFilter);
     const pending = list.filter((song) => song.pending);
     let ranked = list.filter((song) => !song.pending);
     const direction = sortDir === "asc" ? 1 : -1;
@@ -2266,7 +2285,7 @@ function Home() {
                             onChange={(event) => setYearFilter(event.target.value)}
                           >
                             <option value="">All</option>
-                            {[...new Set(songs.map((song) => song.releaseDate?.slice(0, 4) || "").filter((year) => /^\d{4}$/.test(year)))].sort((a, b) => Number(b) - Number(a)).map((year) => (
+                            {[...new Set(songs.map((song) => yearOf(song.releaseDate)).filter(Boolean))].sort((a, b) => Number(b) - Number(a)).map((year) => (
                               <option key={year} value={year}>{year}</option>
                             ))}
                           </select>
@@ -2783,7 +2802,14 @@ function SongForm({
           submit(new FormData(event.currentTarget));
         }}
       >
-      <h2>Edit {song.title}</h2>
+      <div className="edit-top">
+        <h2>Edit {song.title}</h2>
+        <div className="actions">
+          <button className="danger" type="button" onClick={onDelete}>Delete</button>
+          <button className="ghost" type="button" onClick={onCancel}>Cancel</button>
+          <button className="primary" type="submit">Save</button>
+        </div>
+      </div>
       <div className="edit-grid">
       <div className="field">
         <label htmlFor="edit-title">Title</label>
@@ -2794,35 +2820,28 @@ function SongForm({
         <input id="edit-artist" name="artist" defaultValue={song.artist} required />
       </div>
       <div className="field">
+        <label htmlFor="edit-rating">Rating</label>
+        <select id="edit-rating" name="rating" defaultValue={song.rating > 0 ? String(song.rating) : "none"}>
+          <option value="none">No rating</option>
+          <option value="5">5</option>
+          <option value="4.5">4.5</option>
+          <option value="4">4</option>
+          <option value="3.5">3.5</option>
+          <option value="3">3</option>
+          <option value="2.5">2.5</option>
+          <option value="2">2</option>
+          <option value="1.5">1.5</option>
+          <option value="1">1</option>
+          <option value="0.5">0.5</option>
+        </select>
+      </div>
+      <div className="field">
         <label htmlFor="edit-album">Album</label>
         <input id="edit-album" name="album" defaultValue={song.album} />
       </div>
       <div className="field">
         <label htmlFor="edit-release">Release date</label>
         <input id="edit-release" name="releaseDate" type="date" defaultValue={song.releaseDate} />
-      </div>
-      <div className="field span-2">
-        <label htmlFor="edit-cover">Cover</label>
-        <div className="cover-inputs">
-          <input id="edit-cover" name="coverUrl" defaultValue={song.coverUrl ?? ""} placeholder="Image link" />
-          <input name="coverFile" type="file" accept="image/*" />
-        </div>
-      </div>
-      <div className="field">
-        <label htmlFor="edit-rating">Rating</label>
-        <select id="edit-rating" name="rating" defaultValue={song.rating > 0 ? String(song.rating) : "none"}>
-          <option value="none">No rating</option>
-          <option value="5">★★★★★ (5)</option>
-          <option value="4.5">★★★★½ (4.5)</option>
-          <option value="4">★★★★☆ (4)</option>
-          <option value="3.5">★★★½☆ (3.5)</option>
-          <option value="3">★★★☆☆ (3)</option>
-          <option value="2.5">★★½☆☆ (2.5)</option>
-          <option value="2">★★☆☆☆ (2)</option>
-          <option value="1.5">★½☆☆☆ (1.5)</option>
-          <option value="1">★☆☆☆☆ (1)</option>
-          <option value="0.5">½☆☆☆☆ (0.5)</option>
-        </select>
       </div>
       <div className="field">
         <label htmlFor="edit-position">Position</label>
@@ -2842,39 +2861,26 @@ function SongForm({
         <label htmlFor="edit-clip">MV Preview</label>
         <input id="edit-clip" name="clipStart" placeholder="0:00.0" defaultValue={formatTimestamp(song.clipStart)} />
       </div>
-      <div className="field">
+      <div className="field span-2">
         <label htmlFor="edit-video">YouTube link</label>
-        <input
-          id="edit-video"
-          name="videoUrl"
-          placeholder="Paste a link"
-          defaultValue={song.videoUrl ?? ""}
-        />
+        <input id="edit-video" name="videoUrl" placeholder="Paste a link" defaultValue={song.videoUrl ?? ""} />
       </div>
       <div className="field span-2">
+        <label htmlFor="edit-cover">Cover link</label>
+        <input id="edit-cover" name="coverUrl" defaultValue={song.coverUrl ?? ""} placeholder="Image link" />
+      </div>
+      <div className="field">
+        <label htmlFor="edit-cover-file">Cover file</label>
+        <input id="edit-cover-file" name="coverFile" type="file" accept="image/*" />
+      </div>
+      <div className="field span-3">
         <label htmlFor="edit-reaction">Reaction video</label>
-        <input
-          id="edit-reaction"
-          name="reactionUrl"
-          placeholder="Paste a YouTube link"
-          defaultValue={song.reactionUrl ?? ""}
-        />
+        <input id="edit-reaction" name="reactionUrl" placeholder="Paste a YouTube link" defaultValue={song.reactionUrl ?? ""} />
       </div>
-      <div className="field span-2">
+      <div className="field span-3">
         <label htmlFor="edit-notes">My Thoughts</label>
-        <textarea id="edit-notes" name="notes" rows={2} defaultValue={song.notes} />
+        <input id="edit-notes" name="notes" defaultValue={song.notes} />
       </div>
-      </div>
-      <div className="actions">
-        <button className="primary" type="submit">
-          Save
-        </button>
-        <button className="ghost" type="button" onClick={onCancel}>
-          Cancel
-        </button>
-        <button className="danger" type="button" onClick={onDelete}>
-          Delete
-        </button>
       </div>
       </form>
     </div>

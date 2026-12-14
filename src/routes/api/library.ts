@@ -25,8 +25,9 @@ export const Route = createFileRoute("/api/library")({
       },
       POST: async ({ request }) => {
         try {
-          const body = (await request.json()) as { data?: unknown };
-          await writeLibrary(body?.data);
+          const body = (await request.json()) as { data?: unknown; rev?: unknown };
+          const rev = Number(body?.rev);
+          await writeLibrary(body?.data, Number.isFinite(rev) ? rev : 0);
           return json({ ok: true });
         } catch (error) {
           const message = error instanceof Error ? error.message : "Could not save the library";
