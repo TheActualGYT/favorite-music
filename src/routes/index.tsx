@@ -566,6 +566,8 @@ function CoverImage({ url, className }: { url: string; className?: string }) {
       className={className}
       src={src}
       alt=""
+      decoding="sync"
+      fetchPriority="high"
       referrerPolicy="no-referrer"
       onError={() => {
         if (url.startsWith("data:") || src.startsWith("/api/cover")) return;
@@ -1731,7 +1733,19 @@ function Home() {
             seen.add(song.id);
             const other = byId.get(song.id);
             if (!other) return song;
-            return { ...other, ...song, lyrics: song.lyrics || other.lyrics, notes: song.notes || other.notes, geniusUrl: song.geniusUrl || other.geniusUrl };
+            return {
+              ...other,
+              ...song,
+              coverUrl: song.coverUrl || other.coverUrl,
+              album: song.album || other.album,
+              releaseDate: song.releaseDate || other.releaseDate,
+              durationMs: song.durationMs || other.durationMs,
+              videoId: song.videoId || other.videoId,
+              company: song.company || other.company,
+              lyrics: song.lyrics || other.lyrics,
+              notes: song.notes || other.notes,
+              geniusUrl: song.geniusUrl || other.geniusUrl,
+            };
           });
           for (const song of remoteSongs) {
             if (!seen.has(song.id)) merged.push(song);
@@ -1805,43 +1819,40 @@ function Home() {
     );
     if (missing.length === 0) return;
     missing.forEach((song) => coverTried.current.add(song.id));
-    let cancelled = false;
-    (async () => {
-      const found = new Map<number, Partial<Song>>();
-      for (const song of missing) {
-        const [track, videoId] = await Promise.all([
-          !song.coverUrl || !song.album || !song.releaseDate || (!song.durationMs && !song.durationManual)
-            ? fetchTrack(song.title, primaryArtist(song.artist), song.album)
-            : Promise.resolve(null),
-          !song.videoId ? fetchVideo(song.title, primaryArtist(song.artist)) : Promise.resolve(null),
-        ]);
-        const patch: Partial<Song> = {};
-        if (track?.coverUrl && !song.coverUrl) patch.coverUrl = track.coverUrl;
-        if (track?.album && !song.album) patch.album = track.album;
-        if (track?.releaseDate && !song.releaseDate) patch.releaseDate = track.releaseDate;
-        if (track?.durationMs && !song.durationMs && !song.durationManual) patch.durationMs = track.durationMs;
-        if (videoId && !song.videoId && !song.videoUrl) patch.videoId = videoId;
-        if (Object.keys(patch).length > 0) found.set(song.id, patch);
-        else if (!track && (!song.coverUrl || !song.album || !song.releaseDate)) coverTried.current.delete(song.id);
-      }
-      if (cancelled || found.size === 0) return;
+    const apply = (id: number, patch: Partial<Song>) => {
+      if (Object.keys(patch).length === 0) return;
       setSongs((prev) => {
-        const next = prev.map((song) => {
-          const patch = found.get(song.id);
-          if (!patch) return song;
-          if (song.videoUrl) {
+        const next = prev.map((item) => {
+          if (item.id !== id) return item;
+          if (item.videoUrl) {
             const { videoId: _ignored, ...rest } = patch;
-            return { ...song, ...rest };
+            return { ...item, ...rest };
           }
-          return { ...song, ...patch };
+          return { ...item, ...patch };
         });
         localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
         return next;
       });
-    })();
-    return () => {
-      cancelled = true;
     };
+    missing.forEach((song) => {
+      const needsTrack = !song.coverUrl || !song.album || !song.releaseDate || (!song.durationMs && !song.durationManual);
+      const trackPromise = needsTrack ? fetchTrack(song.title, primaryArtist(song.artist), song.album) : Promise.resolve(null);
+      const videoPromise = !song.videoId && !song.videoUrl ? fetchVideo(song.title, primaryArtist(song.artist)) : Promise.resolve(null);
+      void (async () => {
+        if (needsTrack) {
+          const track = await trackPromise;
+          const patch: Partial<Song> = {};
+          if (track?.coverUrl && !song.coverUrl) patch.coverUrl = track.coverUrl;
+          if (track?.album && !song.album) patch.album = track.album;
+          if (track?.releaseDate && !song.releaseDate) patch.releaseDate = track.releaseDate;
+          if (track?.durationMs && !song.durationMs && !song.durationManual) patch.durationMs = track.durationMs;
+          if (Object.keys(patch).length > 0) apply(song.id, patch);
+          else if (!track && (!song.coverUrl || !song.album || !song.releaseDate)) coverTried.current.delete(song.id);
+        }
+        const videoId = await videoPromise;
+        if (videoId && !song.videoId && !song.videoUrl) apply(song.id, { videoId });
+      })();
+    });
   }, [songs]);
 
   useEffect(() => {
@@ -2734,6 +2745,14 @@ function Home() {
             setGroupName(null);
             setAdding(false);
           }}
+          onFill={(id, patch) => {
+            setSongs((prev) => {
+              if (!prev.some((item) => item.id === id)) return prev;
+              const next = prev.map((item) => (item.id === id ? { ...item, ...patch } : item));
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+              return next;
+            });
+          }}
         />
       ) : null}
       {thoughtsEdit && selected ? (
@@ -2947,9 +2966,11 @@ function SongForm({
 function AddModal({
   onClose,
   onSave,
+  onFill,
 }: {
   onClose: () => void;
   onSave: (song: Song) => void;
+  onFill: (id: number, patch: Partial<Song>) => void;
 }) {
   const [busy, setBusy] = useState(false);
 
@@ -2958,13 +2979,13 @@ function AddModal({
     const artist = String(form.get("artist") ?? "").trim();
     if (!title || !artist) return;
     setBusy(true);
-    const [track, videoId, label] = await Promise.all([
-      fetchTrack(title, primaryArtist(artist)),
-      fetchVideo(title, primaryArtist(artist)),
-      lookupCompany(primaryArtist(artist), title),
-    ]);
+    const name = primaryArtist(artist);
+    const videoPromise = fetchVideo(title, name);
+    const labelPromise = lookupCompany(name, title);
+    const track = await fetchTrack(title, name);
+    const id = Date.now();
     onSave({
-      id: Date.now(),
+      id,
       title,
       artist,
       album: track?.album ?? "",
@@ -2972,12 +2993,15 @@ function AddModal({
       rating: 0,
       notes: "",
       coverUrl: track?.coverUrl,
-      videoId: videoId ?? undefined,
       durationMs: track?.durationMs,
-      company: label?.company?.replace(/\s*\([^)]*\)/g, "").trim(),
-      subLabel: undefined,
       pending: true,
     });
+    const [videoId, label] = await Promise.all([videoPromise, labelPromise]);
+    const patch: Partial<Song> = {};
+    if (videoId) patch.videoId = videoId;
+    const company = label?.company?.replace(/\s*\([^)]*\)/g, "").trim();
+    if (company) patch.company = company;
+    if (Object.keys(patch).length) onFill(id, patch);
   }
 
   return (
