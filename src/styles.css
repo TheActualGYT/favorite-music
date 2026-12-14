@@ -558,9 +558,39 @@
 
 .check-head {
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 1rem;
+}
+
+.check-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.28rem;
+}
+
+.check-place {
+  display: block;
+  margin: 0;
+}
+
+.check-place input {
+  width: 3.4rem;
+  height: 1.35rem;
+  box-sizing: border-box;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 0.35rem;
+  background: #101010;
+  color: #fff;
+  font: inherit;
+  font-size: 0.74rem;
+  text-align: center;
+}
+
+.check-place input:focus {
+  outline: none;
+  border-color: rgba(255, 255, 255, 0.7);
 }
 
 .check-head h2,
@@ -649,34 +679,6 @@
 
 .check-list li.is-missing i {
   color: #ff5c5c;
-}
-
-.check-place {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin-top: 0.45rem;
-  color: #ececec;
-  font-size: 0.74rem;
-}
-
-.check-place input {
-  width: 4.4rem;
-  height: 1.45rem;
-  box-sizing: border-box;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  border-radius: 0.35rem;
-  background: #101010;
-  color: #fff;
-  font: inherit;
-  font-size: 0.78rem;
-  text-align: center;
-}
-
-.check-place input:focus {
-  outline: none;
-  border-color: rgba(255, 255, 255, 0.7);
 }
 
 .sidebar-head h2 {

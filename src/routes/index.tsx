@@ -3036,19 +3036,6 @@ function ApproveCheck({ song, rankedCount, onClose, onApprove }: { song: Song; r
             </li>
           ))}
         </ul>
-        <label className="check-place">
-          Placement
-          <input
-            type="number"
-            min={1}
-            max={maxPlace}
-            inputMode="numeric"
-            value={place}
-            placeholder={`1–${maxPlace}`}
-            required
-            onChange={(event) => setPlace(event.target.value)}
-          />
-        </label>
         <div className="actions">
           <button className="ghost" type="button" onClick={onClose}>
             Close
