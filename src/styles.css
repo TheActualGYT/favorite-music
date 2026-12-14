@@ -569,8 +569,9 @@
   justify-content: space-between;
   gap: 0.6rem;
   margin-top: 0.28rem;
-  padding-top: 0.42rem;
+  padding: 0.42rem 0;
   border-top: 1px solid rgba(255, 255, 255, 0.12);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
   color: #ececec;
   font-size: 0.74rem;
 }
@@ -616,6 +617,10 @@
   padding: 0.65rem 0.7rem 0.6rem;
 }
 
+.modal-card.check-card {
+  width: min(21rem, calc(100vw - 2rem));
+}
+
 .modal-card.add-card h2,
 .modal-card.check-card h2 {
   margin: 0 0 0.4rem;
@@ -631,9 +636,12 @@
   margin-bottom: 0.38rem;
 }
 
-.modal-card.add-card .actions,
-.modal-card.check-card .actions {
+.modal-card.add-card .actions {
   margin-top: 0.45rem;
+}
+
+.modal-card.check-card .actions {
+  margin-top: 0.42rem;
 }
 
 .modal-card.check-card .actions button {
@@ -645,7 +653,9 @@
 }
 
 .modal-card.check-card .check-list {
-  gap: 0;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 0.7rem;
+  row-gap: 0;
 }
 
 .modal-card.check-card .check-list li {
