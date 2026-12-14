@@ -558,6 +558,21 @@ function saveStore(key: string, artist: string, name: string, crop: Crop) {
 
 const PHOTO_CACHE = new Map<string, string>();
 
+function mediaSrc(url: string) {
+  if (!url || url.startsWith("data:") || url.startsWith("/") || url.startsWith("blob:")) return url;
+  return `/api/cover?url=${encodeURIComponent(url)}`;
+}
+
+function StillClip({ url }: { url: string }) {
+  return (
+    <div className="hero-clip" aria-hidden="true">
+      <div className="clip-cover">
+        <img className="is-still" src={mediaSrc(url)} alt="" referrerPolicy="no-referrer" />
+      </div>
+    </div>
+  );
+}
+
 function CoverImage({ url, className }: { url: string; className?: string }) {
   const [src, setSrc] = useState(url);
   useEffect(() => setSrc(url), [url]);
@@ -1740,6 +1755,10 @@ function Home() {
               ...other,
               ...song,
               coverUrl: song.coverUrl || other.coverUrl,
+              posterUrl: song.posterUrl || other.posterUrl,
+              previewOff: song.previewOff ?? other.previewOff,
+              videoUrl: song.videoUrl || other.videoUrl,
+              reactionUrl: song.reactionUrl || other.reactionUrl,
               album: song.album || other.album,
               releaseDate: song.releaseDate || other.releaseDate,
               durationMs: song.durationMs || other.durationMs,
@@ -2484,6 +2503,8 @@ function Home() {
                         >
                           {selected && song.videoId && !song.previewOff ? (
                             <HeroClip key={`${song.id}-${clipReset}`} scope="row" videoId={song.videoId} start={song.clipStart ?? 15} poster={song.posterUrl} />
+                          ) : selected && song.posterUrl ? (
+                            <StillClip url={song.posterUrl} />
                           ) : null}
                           <span className={song.pending ? "rank is-na" : place < 10 ? "rank is-single" : "rank"}>{song.pending ? "N/A" : `#${place}`}</span>
                           <span className="cover-frame">
@@ -2593,11 +2614,7 @@ function Home() {
                       poster={selected.posterUrl}
                     />
                   ) : (
-                    <div className="hero-clip" aria-hidden="true">
-                      <div className="clip-cover">
-                        <img className="is-still" src={selected.posterUrl!.startsWith("data:") || selected.posterUrl!.startsWith("/") ? selected.posterUrl : `/api/cover?url=${encodeURIComponent(selected.posterUrl!)}`} alt="" />
-                      </div>
-                    </div>
+                    <StillClip url={selected.posterUrl ?? ""} />
                   )
                 ) : null}
                 {selected.coverUrl ? <CoverImage className="detail-cover" url={selected.coverUrl} /> : null}
