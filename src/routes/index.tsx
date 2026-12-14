@@ -613,9 +613,14 @@ function shotStyle(x: number, y: number, zoom: number, rotate = 0): CSSPropertie
   };
 }
 
+function photoSrc(src: string) {
+  if (!src || src.startsWith("data:") || src.startsWith("/") || src.startsWith("blob:")) return src;
+  return `/api/cover?url=${encodeURIComponent(src)}`;
+}
+
 function SoftPhoto({ src, className, style }: { src: string; className?: string; style?: CSSProperties }) {
-  const [url, setUrl] = useState(() => PHOTO_CACHE.get(src) || src);
-  useEffect(() => setUrl(PHOTO_CACHE.get(src) || src), [src]);
+  const [url, setUrl] = useState(() => PHOTO_CACHE.get(src) || photoSrc(src));
+  useEffect(() => setUrl(PHOTO_CACHE.get(src) || photoSrc(src)), [src]);
   return (
     <img
       className={className}
@@ -624,7 +629,10 @@ function SoftPhoto({ src, className, style }: { src: string; className?: string;
       style={style}
       decoding="async"
       loading="lazy"
-      crossOrigin={url.startsWith("data:") ? undefined : "anonymous"}
+      referrerPolicy="no-referrer"
+      onError={() => {
+        if (url.startsWith("/api/cover")) setUrl(src);
+      }}
       onLoad={(event) => {
         const img = event.currentTarget;
         if (PHOTO_CACHE.has(src) || !img.naturalWidth || img.naturalWidth <= 720 || url.startsWith("data:")) return;
@@ -1099,7 +1107,7 @@ function GroupProfile({ artist }: { artist: string }) {
                       updateActive({ zoom: Math.max(1, Math.min(3.2, Math.round((activeZoom + step) * 100) / 100)) });
                     }}
                   >
-                    {activePhoto ? <img src={activePhoto} alt="" style={shotStyle(activeX, activeY, activeZoom, activeRotate)} /> : <span>No photo</span>}
+                    {activePhoto ? <img src={photoSrc(activePhoto)} alt="" referrerPolicy="no-referrer" style={shotStyle(activeX, activeY, activeZoom, activeRotate)} /> : <span>No photo</span>}
                   </div>
                   <div className="idol-turns">
                     <button type="button" onClick={() => updateActive({ rotate: Math.round(((((activeRotate - 90) + 180) % 360) + 360) % 360 - 180) })}>↺ 90</button>
