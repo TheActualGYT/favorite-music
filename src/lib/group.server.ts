@@ -80,6 +80,101 @@ export function parseGroup(markdown: string): GroupPage {
   return { company, members };
 }
 
+const NATION: Record<string, string> = {
+  korean: "South Korea",
+  japanese: "Japan",
+  chinese: "China",
+  american: "United States",
+  australian: "Australia",
+  canadian: "Canada",
+  thai: "Thailand",
+  taiwanese: "Taiwan",
+  filipino: "Philippines",
+  vietnamese: "Vietnam",
+  indonesian: "Indonesia",
+  malaysian: "Malaysia",
+  british: "United Kingdom",
+  english: "United Kingdom",
+};
+
+function countryFrom(raw: string) {
+  const parts = raw.toLowerCase().split(/[^a-z]+/).filter(Boolean);
+  for (const part of parts) {
+    if (NATION[part]) return NATION[part];
+  }
+  return "";
+}
+
+function plainPage(html: string) {
+  return html
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<img[^>]+src="(https:[^"]+)"[^>]*>/gi, " [[$1]] ")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/p>/gi, "\n")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;|&#160;/g, " ")
+    .replace(/&#8217;|&#8216;/g, "'")
+    .replace(/&/g, "&")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{2,}/g, "\n");
+}
+
+function parseKprofiles(html: string): GroupPage {
+  const text = plainPage(html);
+  const parts = text.split(/Stage Name:/i);
+  const members: GroupMember[] = [];
+  const seen = new Set<string>();
+  for (let index = 1; index < parts.length; index += 1) {
+    const block = parts[index];
+    const name = block.match(/^\s*([A-Za-z][A-Za-z0-9.'’\- ]{0,28}?)(?:\s*\(|\s+Birth|\s+English|\s+Position|\n)/)?.[1]?.trim();
+    if (!name || /^(see more|facts|note)\b/i.test(name)) continue;
+    const id = keyOf(name);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const birthday = block.match(/Birthday:\s*([A-Za-z]+\s+\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})/i);
+    const nationality = block.match(/Nationality:\s*([A-Za-z][A-Za-z \-]{1,40})/i)?.[1] ?? "";
+    const position = block.match(/Position(?:s|\(s\))?\s*:\s*([^\n]+)/i)?.[1] ?? "";
+    const images = [...parts[index - 1].matchAll(/\[\[(https:[^\]]+)\]\]/g)].map((match) => match[1]);
+    const photo = [...images].reverse().find((url) => !/logo|banner|header/i.test(url)) ?? "";
+    members.push({
+      name,
+      born: birthday ? `${birthday[1]}, ${birthday[2]}` : "",
+      role: topRole(position.replace(/\(s\)/i, "")),
+      country: countryFrom(nationality),
+      photo,
+    });
+  }
+  const company =
+    html.match(/under\s+<a[^>]*>\s*([^<]+?)\s*<\/a>/i)?.[1]?.trim() ??
+    text.match(/under\s+([A-Z][^.\n]{2,40}?)(?:\s*,|\s+consisting|\s+who|\.)/)?.[1]?.trim() ??
+    null;
+  return { company, members };
+}
+
+async function readKprofiles(artist: string): Promise<GroupPage | null> {
+  const slug = artist.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const headers = { "user-agent": "Mozilla/5.0", accept: "text/html" };
+  const direct = await fetch(`https://kprofiles.com/${slug}-members-profile/`, { headers }).catch(() => null);
+  if (direct?.ok) {
+    const page = parseKprofiles(await direct.text());
+    if (page.members.length) return page;
+  }
+  const search = await fetch(`https://kprofiles.com/?s=${encodeURIComponent(artist)}`, { headers }).catch(() => null);
+  if (!search?.ok) return null;
+  const found = await search.text();
+  const wanted = keyOf(artist);
+  const links = [...found.matchAll(/href="(https:\/\/kprofiles\.com\/[^"]*members-profile\/)"[^>]*>([^<]+)/g)];
+  const hit =
+    links.find((match) => keyOf(match[2]).startsWith(wanted)) ??
+    links.find((match) => keyOf(match[1]).includes(wanted));
+  if (!hit) return null;
+  const page = await fetch(hit[1], { headers }).catch(() => null);
+  if (!page?.ok) return null;
+  const parsed = parseKprofiles(await page.text());
+  return parsed.members.length ? parsed : null;
+}
+
 function sourceUrl(text: string) {
   return text.slice(0, 1500).match(/URL Source:\s*(\S+)/i)?.[1] ?? "";
 }
@@ -205,6 +300,15 @@ export async function fetchGroup(artist: string): Promise<GroupPage> {
     return value;
   }
   const value = text ? parseGroup(text) : { company: null, members: [] };
-  if (value.company || value.members.length) cache.set(key, { at: Date.now(), value });
+  if (value.members.length) {
+    cache.set(key, { at: Date.now(), value });
+    return value;
+  }
+  const backup = await readKprofiles(term);
+  if (backup?.members.length) {
+    cache.set(key, { at: Date.now(), value: backup });
+    return backup;
+  }
+  if (value.company) cache.set(key, { at: Date.now(), value });
   return value;
 }

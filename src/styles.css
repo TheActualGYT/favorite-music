@@ -579,10 +579,40 @@
   margin: 0 0 0.75rem;
 }
 
-.add-card .actions,
-.check-card .actions {
-  justify-content: flex-end;
-  margin-top: 0.85rem;
+.modal-card.add-card,
+.modal-card.check-card {
+  width: min(16.5rem, calc(100vw - 2rem));
+  padding: 0.65rem 0.7rem 0.6rem;
+}
+
+.modal-card.add-card h2,
+.modal-card.check-card h2 {
+  margin: 0 0 0.4rem;
+  font-size: 0.92rem;
+}
+
+.modal-card.check-card .modal-note {
+  margin: 0 0 0.35rem;
+  font-size: 0.68rem;
+}
+
+.modal-card.add-card .field {
+  margin-bottom: 0.38rem;
+}
+
+.modal-card.add-card .actions,
+.modal-card.check-card .actions {
+  margin-top: 0.45rem;
+}
+
+.modal-card.check-card .check-list {
+  gap: 0;
+}
+
+.modal-card.check-card .check-list li {
+  min-height: 1.22rem;
+  gap: 0.35rem;
+  font-size: 0.74rem;
 }
 
 .check-list {

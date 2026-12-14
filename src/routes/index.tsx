@@ -238,7 +238,8 @@ function songChecks(song: Song) {
     { label: "Company", done: Boolean(song.company?.trim()) },
     { label: "Song length", done: Boolean(song.durationMs) },
     { label: "Linked video", done: Boolean(song.videoId || song.videoUrl) },
-    { label: "Spotify & YouTube numbers", done: typeof song.spotifyStreams === "number" && typeof song.youtubeViews === "number" },
+    { label: "Spotify plays", done: typeof song.spotifyStreams === "number" },
+    { label: "YouTube views", done: typeof song.youtubeViews === "number" },
     { label: "My Thoughts", done: Boolean(song.notes.trim()) },
   ];
 }
@@ -2867,7 +2868,7 @@ function SongForm({
           <option value="0.5">0.5</option>
         </select>
       </div>
-      <div className="field"><label htmlFor="edit-position">Position</label><input id="edit-position" name="position" type="number" min={1} max={Math.max(1, total)} defaultValue={song.pending ? "" : position} placeholder={song.pending ? "Later" : undefined} disabled={song.pending} required={!song.pending} /></div>
+      <div className="field"><label htmlFor="edit-position">Position</label><input id="edit-position" name="position" type="number" min={1} max={Math.max(1, total)} defaultValue={song.pending ? "" : position} placeholder={song.pending ? "N/A" : undefined} disabled={song.pending} required={!song.pending} /></div>
       <div className="field"><label htmlFor="edit-duration">Length</label><input id="edit-duration" name="duration" placeholder="3:00" defaultValue={formatDuration(song.durationMs) === "—" ? "" : formatDuration(song.durationMs)} /></div>
       <div className="field"><label htmlFor="edit-bpm">BPM</label><input id="edit-bpm" name="bpm" inputMode="numeric" defaultValue={song.bpm ? String(song.bpm) : ""} /></div>
       <div className="field"><label htmlFor="edit-points">List points</label><input id="edit-points" name="listPoints" defaultValue={song.listPoints ?? ""} placeholder="N/A" /></div>
@@ -2937,7 +2938,6 @@ function AddModal({
         }}
       >
         <h2>Add a song</h2>
-        <p className="modal-note">Title and artist only. It stays pending until you approve it.</p>
         <div className="field">
           <label htmlFor="title">Title</label>
           <input id="title" name="title" required />
