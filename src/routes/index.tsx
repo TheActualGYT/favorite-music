@@ -629,6 +629,7 @@ function SoftPhoto({ src, className, style }: { src: string; className?: string;
       style={style}
       decoding="async"
       loading="lazy"
+      draggable={false}
       referrerPolicy="no-referrer"
       onError={() => {
         if (url.startsWith("/api/cover")) setUrl(src);
@@ -1105,7 +1106,7 @@ function GroupProfile({ artist }: { artist: string }) {
                       updateActive({ zoom: Math.max(1, Math.min(3.2, Math.round((activeZoom + step) * 100) / 100)) });
                     }}
                   >
-                    {activePhoto ? <img src={photoSrc(activePhoto)} alt="" draggable={false} referrerPolicy="no-referrer" style={shotStyle(activeX, activeY, activeZoom, activeRotate)} /> : <span>No photo</span>}
+                    {activePhoto ? <SoftPhoto src={activePhoto} style={shotStyle(activeX, activeY, activeZoom, activeRotate)} /> : <span>No photo</span>}
                     <div className="idol-frame" />
                   </div>
                   <div className="idol-turns">

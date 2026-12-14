@@ -2090,7 +2090,7 @@ body.modal-open .seam-v {
 .idol-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0.32rem 0.4rem; }
 .idol-fields > label { display: flex; min-width: 0; flex-direction: column; align-items: stretch; gap: 0.12rem; color: #8d8d8d; font-size: 0.6rem; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; }
 .idol-fields input[type="text"] { width: 100%; box-sizing: border-box; height: 1.6rem; border: 1px solid #333; border-radius: 0.4rem; padding: 0 0.45rem; background: #101010; color: #fff; font: inherit; font-size: 0.78rem; letter-spacing: 0; text-transform: none; }
-.idol-stage { display: grid; justify-items: stretch; gap: 0.45rem; margin-top: 0.7rem; }
+.idol-stage { display: grid; justify-items: stretch; gap: 0.45rem; margin-top: 1.15rem; }
 .idol-zoom { display: flex; width: 100%; align-items: center; gap: 0.45rem; color: #8d8d8d; font-size: 0.6rem; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; }
 .idol-zoom input { flex: 1; accent-color: #fff; }
 .idol-zoom em { width: 2.2rem; color: #ddd; font-size: 0.68rem; font-style: normal; letter-spacing: 0; text-align: right; text-transform: none; }
