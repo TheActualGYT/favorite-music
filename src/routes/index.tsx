@@ -23,6 +23,8 @@ type Song = {
   reactionUrl?: string;
   clipStart?: number;
   clipUrl?: string;
+  previewOff?: boolean;
+  posterUrl?: string;
   company?: string;
   companyManual?: boolean;
   subLabel?: string;
@@ -202,6 +204,8 @@ function loadSongs(): Song[] {
       reactionUrl: song.reactionUrl,
       clipStart: song.clipStart,
       clipUrl: song.clipUrl,
+      previewOff: song.previewOff === true,
+      posterUrl: song.posterUrl,
       company: isPersonCompany(song.company) ? undefined : song.company?.replace(/\s*\([^)]*\)/g, "").trim() || undefined,
       companyManual: song.companyManual,
       subLabel: undefined,
@@ -1276,14 +1280,14 @@ function embedSrc(videoId: string, from: number, to: number) {
   return `https://www.youtube-nocookie.com/embed/${videoId}?${params}`;
 }
 
-function HeroClip({ videoId, start = 15, scope = "hero" }: { videoId: string; start?: number; scope?: string }) {
+function HeroClip({ videoId, start = 15, scope = "hero", poster }: { videoId: string; start?: number; scope?: string; poster?: string }) {
   const playFrom = Math.max(0, start - 4);
   const clipEnd = start + 24;
   const frames = [useRef<HTMLIFrameElement>(null), useRef<HTMLIFrameElement>(null)];
   const [covered, setCovered] = useState(true);
   const [instant, setInstant] = useState(false);
   const [active, setActive] = useState(0);
-  const poster = `https://i.ytimg.com/vi/${videoId}/maxresdefault.jpg`;
+  const posterSrc = `https://i.ytimg.com/vi/${videoId}/maxresdefault.jpg`;
   const [srcs, setSrcs] = useState<[string, string]>([`${embedSrc(videoId, playFrom, clipEnd)}&r=1`, ""]);
   useEffect(() => {
     let dead = false;
@@ -1415,7 +1419,7 @@ function HeroClip({ videoId, start = 15, scope = "hero" }: { videoId: string; st
         </div>
       ))}
       <div className={covered ? `clip-cover${instant ? " is-instant" : ""}` : "clip-cover is-off"}>
-        <img src={poster} alt="" />
+        {poster ? <CoverImage className="is-still" url={poster} /> : <img src={posterSrc} alt="" />}
       </div>
     </div>
   );
@@ -2358,8 +2362,8 @@ function Home() {
                             }
                           }}
                         >
-                          {selected && song.videoId ? (
-                            <HeroClip scope="row" videoId={song.videoId} start={song.clipStart ?? 15} />
+                          {selected && song.videoId && !song.previewOff ? (
+                            <HeroClip scope="row" videoId={song.videoId} start={song.clipStart ?? 15} poster={song.posterUrl} />
                           ) : null}
                           <span className={song.pending ? "rank is-na" : place < 10 ? "rank is-single" : "rank"}>{song.pending ? "N/A" : `#${place}`}</span>
                           <span className="cover-frame">
@@ -2460,11 +2464,12 @@ function Home() {
           {selected ? (
             <article className="detail" style={{ "--cover": coverColor } as CSSProperties}>
               <div className="detail-hero">
-                {selected.videoId ? (
+                {selected.videoId && !selected.previewOff ? (
                   <HeroClip
-                    key={`${selected.id}-${selected.videoId}`}
+                    key={`${selected.id}-${selected.videoId}-${selected.posterUrl ?? ""}`}
                     videoId={selected.videoId}
                     start={selected.clipStart ?? 15}
+                    poster={selected.posterUrl}
                   />
                 ) : null}
                 {selected.coverUrl ? <CoverImage className="detail-cover" url={selected.coverUrl} /> : null}
@@ -2474,9 +2479,6 @@ function Home() {
                   <p className="byline">{selected.artist}</p>
                   {selected.rating > 0 ? <Stars rating={selected.rating} className="detail-stars" /> : null}
                 </div>
-                <button type="button" className="edit-btn" onClick={() => setEditing(true)}>
-                  Edit
-                </button>
               </div>
               <div className="fact-sheet">
               <div className="fact-row cols-3">
@@ -2568,13 +2570,16 @@ function Home() {
                 </div>
               ) : null}
               <GroupProfile artist={primaryArtist(selected.artist)} />
-              {selected.pending ? (
-                <div className="approve-row">
+              <div className={selected.pending ? "page-actions is-pending" : "page-actions"}>
+                <button type="button" className="page-edit" onClick={() => setEditing(true)}>
+                  Edit
+                </button>
+                {selected.pending ? (
                   <button type="button" className="approve-btn" onClick={() => setApproving(true)}>
                     Approve
                   </button>
-                </div>
-              ) : null}
+                ) : null}
+              </div>
             </article>
           ) : groupName && showingArtists ? (
             <GroupDetail
@@ -2711,6 +2716,10 @@ function SongForm({
     if (coverFile instanceof File && coverFile.size) {
       coverUrl = await shrinkCover(coverFile);
     }
+    const posterLink = String(form.get("posterUrl") ?? "").trim();
+    const posterFile = form.get("posterFile");
+    let posterUrl = posterLink || (song.posterUrl?.startsWith("data:") ? song.posterUrl : undefined);
+    if (posterFile instanceof File && posterFile.size) posterUrl = await shrinkCover(posterFile);
     const reactionUrl = String(form.get("reactionUrl") ?? "").trim();
     const company = String(form.get("company") ?? "").trim();
     const durationRaw = String(form.get("duration") ?? "").trim();
@@ -2732,6 +2741,8 @@ function SongForm({
         coverUrl,
         coverManual: Boolean(coverUrl),
         clipStart,
+        previewOff: form.get("previewOff") === "on",
+        posterUrl,
         videoUrl: nextVideoUrl,
         videoId: nextVideoId,
         reactionUrl: reactionUrl || undefined,
@@ -2793,8 +2804,17 @@ function SongForm({
       <div className="field"><label htmlFor="edit-bpm">BPM</label><input id="edit-bpm" name="bpm" inputMode="numeric" defaultValue={song.bpm ? String(song.bpm) : ""} /></div>
       <div className="field"><label htmlFor="edit-points">List points</label><input id="edit-points" name="listPoints" defaultValue={song.listPoints ?? ""} placeholder="N/A" /></div>
       <div className="field"><label htmlFor="edit-clip">MV start</label><input id="edit-clip" name="clipStart" placeholder="0:00.0" defaultValue={formatTimestamp(song.clipStart)} /></div>
+      <div className="field check-field">
+        <label htmlFor="edit-preview-off">MV preview</label>
+        <label className="check-line">
+          <input id="edit-preview-off" name="previewOff" type="checkbox" defaultChecked={song.previewOff} />
+          Off
+        </label>
+      </div>
       <div className="field span-2"><label htmlFor="edit-video">YouTube</label><input id="edit-video" name="videoUrl" placeholder="Music video link" defaultValue={song.videoUrl ?? ""} /></div>
       <div className="field span-2"><label htmlFor="edit-reaction">Reaction</label><input id="edit-reaction" name="reactionUrl" placeholder="Reaction link" defaultValue={song.reactionUrl ?? ""} /></div>
+      <div className="field span-3"><label htmlFor="edit-poster">Preview still</label><input id="edit-poster" name="posterUrl" defaultValue={song.posterUrl?.startsWith("data:") ? "" : song.posterUrl ?? ""} placeholder="Image link" /></div>
+      <div className="field"><label htmlFor="edit-poster-file">Still file</label><input id="edit-poster-file" name="posterFile" type="file" accept="image/*" /></div>
       <div className="field span-3"><label htmlFor="edit-cover">Cover</label><input id="edit-cover" name="coverUrl" defaultValue={song.coverUrl ?? ""} placeholder="Image link" /></div>
       <div className="field"><label htmlFor="edit-cover-file">File</label><input id="edit-cover-file" name="coverFile" type="file" accept="image/*" /></div>
       <div className="field span-4"><label htmlFor="edit-notes">My Thoughts</label><input id="edit-notes" name="notes" defaultValue={song.notes} /></div>
