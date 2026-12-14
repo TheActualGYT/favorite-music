@@ -1078,13 +1078,10 @@ function GroupProfile({ artist }: { artist: string }) {
                   <label>Country<input type="text" value={active.country} onChange={(event) => updateInfo({ country: event.target.value })} /></label>
                 </div>
                 <div className="idol-stage">
-                  <label className="idol-zoom">Zoom
-                    <input type="range" min="1" max="3.2" step="0.02" value={activeZoom} onChange={(event) => updateActive({ zoom: Number(event.target.value) })} />
-                    <em>{activeZoom.toFixed(2)}</em>
-                  </label>
                   <div
-                    className="idol-frame"
+                    className="idol-view"
                     onPointerDown={(event) => {
+                      event.preventDefault();
                       drag.current = { x: activeX, y: activeY, startX: event.clientX, startY: event.clientY };
                       event.currentTarget.setPointerCapture(event.pointerId);
                     }}
@@ -1101,13 +1098,15 @@ function GroupProfile({ artist }: { artist: string }) {
                       });
                     }}
                     onPointerUp={() => { drag.current = null; }}
+                    onDragStart={(event) => event.preventDefault()}
                     onWheel={(event) => {
                       event.preventDefault();
                       const step = event.deltaY < 0 ? 0.08 : -0.08;
                       updateActive({ zoom: Math.max(1, Math.min(3.2, Math.round((activeZoom + step) * 100) / 100)) });
                     }}
                   >
-                    {activePhoto ? <img src={photoSrc(activePhoto)} alt="" referrerPolicy="no-referrer" style={shotStyle(activeX, activeY, activeZoom, activeRotate)} /> : <span>No photo</span>}
+                    {activePhoto ? <img src={photoSrc(activePhoto)} alt="" draggable={false} referrerPolicy="no-referrer" style={shotStyle(activeX, activeY, activeZoom, activeRotate)} /> : <span>No photo</span>}
+                    <div className="idol-frame" />
                   </div>
                   <div className="idol-turns">
                     <button type="button" onClick={() => updateActive({ rotate: Math.round(((((activeRotate - 90) + 180) % 360) + 360) % 360 - 180) })}>↺ 90</button>
@@ -1117,6 +1116,10 @@ function GroupProfile({ artist }: { artist: string }) {
                   <label className="idol-zoom">Rotate
                     <input type="range" min="-180" max="180" step="1" value={activeRotate} onChange={(event) => updateActive({ rotate: Number(event.target.value) })} />
                     <em>{activeRotate}°</em>
+                  </label>
+                  <label className="idol-zoom">Zoom
+                    <input type="range" min="1" max="3.2" step="0.02" value={activeZoom} onChange={(event) => updateActive({ zoom: Number(event.target.value) })} />
+                    <em>{activeZoom.toFixed(2)}</em>
                   </label>
                 </div>
                 <div className="idol-source">
