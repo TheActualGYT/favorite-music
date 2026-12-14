@@ -24,6 +24,7 @@ type Song = {
   clipStart?: number;
   clipUrl?: string;
   company?: string;
+  companyManual?: boolean;
   subLabel?: string;
   lyrics?: string;
   geniusUrl?: string;
@@ -202,6 +203,7 @@ function loadSongs(): Song[] {
       clipStart: song.clipStart,
       clipUrl: song.clipUrl,
       company: isPersonCompany(song.company) ? undefined : song.company?.replace(/\s*\([^)]*\)/g, "").trim() || undefined,
+      companyManual: song.companyManual,
       subLabel: undefined,
       lyrics: typeof song.lyrics === "string" && song.lyrics.includes('"lines"')
         ? song.lyrics
@@ -1020,11 +1022,11 @@ function GroupProfile({ artist }: { artist: string }) {
       </div>
       {active && typeof document !== "undefined"
         ? createPortal(
-            <div className="crop-modal" onClick={(event) => { if (event.target === event.currentTarget) setEditing(null); }}>
-              <div className="crop-card" onClick={(event) => event.stopPropagation()}>
-                <div className="crop-head">
-                  <div className="crop-title">
-                    <strong>{active.name}</strong>
+            <div className="idol-modal" onClick={(event) => { if (event.target === event.currentTarget) setEditing(null); }}>
+              <div className="idol-card" onClick={(event) => event.stopPropagation()}>
+                <div className="idol-head">
+                  <strong>{active.name.toUpperCase()}</strong>
+                  <div className="idol-actions">
                     <button
                       type="button"
                       className={bias === active.sourceName ? "bias-star is-on" : "bias-star"}
@@ -1034,53 +1036,53 @@ function GroupProfile({ artist }: { artist: string }) {
                     >
                       ★
                     </button>
+                    <button type="button" onClick={() => setEditing(null)}>Done</button>
                   </div>
-                  <button type="button" onClick={() => setEditing(null)}>Close</button>
                 </div>
-                <div className="crop-layout">
-                  <div className="crop-side">
-                    <div
-                      className="circle-crop"
-                      onPointerDown={(event) => {
-                        drag.current = { x: activeX, y: activeY, startX: event.clientX, startY: event.clientY };
-                        event.currentTarget.setPointerCapture(event.pointerId);
-                      }}
-                      onPointerMove={(event) => {
-                        if (!drag.current) return;
-                        updateActive({
-                          x: Math.max(0, Math.min(100, drag.current.x - (event.clientX - drag.current.startX) / 3)),
-                          y: Math.max(0, Math.min(100, drag.current.y - (event.clientY - drag.current.startY) / 3)),
-                        });
-                      }}
-                      onPointerUp={() => { drag.current = null; }}
-                    >
-                      {activePhoto ? <img src={activePhoto} alt="" style={{ objectPosition: `${activeX}% ${activeY}%`, transform: `scale(${activeZoom})` }} /> : null}
-                    </div>
-                    <label>Zoom<input type="range" min="1" max="2.8" step="0.05" value={activeZoom} onChange={(event) => updateActive({ zoom: Number(event.target.value) })} /></label>
+                <div className="idol-body">
+                  <div
+                    className="circle-crop"
+                    onPointerDown={(event) => {
+                      drag.current = { x: activeX, y: activeY, startX: event.clientX, startY: event.clientY };
+                      event.currentTarget.setPointerCapture(event.pointerId);
+                    }}
+                    onPointerMove={(event) => {
+                      if (!drag.current) return;
+                      updateActive({
+                        x: Math.max(0, Math.min(100, drag.current.x - (event.clientX - drag.current.startX) / 3)),
+                        y: Math.max(0, Math.min(100, drag.current.y - (event.clientY - drag.current.startY) / 3)),
+                      });
+                    }}
+                    onPointerUp={() => { drag.current = null; }}
+                  >
+                    {activePhoto ? <img src={activePhoto} alt="" style={{ objectPosition: `${activeX}% ${activeY}%`, transform: `scale(${activeZoom})` }} /> : null}
                   </div>
-                  <div className="crop-fields">
+                  <div className="idol-fields">
                     <label>Name<input type="text" value={active.name} onChange={(event) => updateInfo({ name: event.target.value })} /></label>
                     <label>Role<input type="text" value={active.role} onChange={(event) => updateInfo({ role: event.target.value })} /></label>
                     <label>Birthday<input type="text" value={active.born} onChange={(event) => updateInfo({ born: event.target.value })} /></label>
                     <label>Country<input type="text" value={active.country} onChange={(event) => updateInfo({ country: event.target.value })} /></label>
-                    <label className="color-field">Color
-                      <input
-                        type="color"
-                        value={colors[cropId(artist, active.sourceName)] || "#ffffff"}
-                        onChange={(event) => setColors(saveColor(artist, active.sourceName, event.target.value))}
-                      />
+                    <label>Color
+                      <input type="color" value={colors[cropId(artist, active.sourceName)] || "#ffffff"} onChange={(event) => setColors(saveColor(artist, active.sourceName, event.target.value))} />
                     </label>
-                    <label className="file-label">
-                      Upload
-                      <input type="file" accept="image/*" onChange={(event) => {
-                        const file = event.target.files?.[0];
-                        if (!file) return;
-                        const reader = new FileReader();
-                        reader.onload = () => updateActive({ photo: String(reader.result || "") });
-                        reader.readAsDataURL(file);
-                      }} />
+                    <label>Zoom
+                      <input type="range" min="1" max="2.8" step="0.05" value={activeZoom} onChange={(event) => updateActive({ zoom: Number(event.target.value) })} />
                     </label>
-                    <label className="wide">Image URL<input type="text" value={activePhoto.startsWith("data:") ? "" : activePhoto} placeholder={activePhoto.startsWith("data:") ? "Uploaded image" : "Paste an image link"} onChange={(event) => updateActive({ photo: event.target.value })} /></label>
+                    <div className="idol-url">
+                      <span>Photo</span>
+                      <span>
+                        <input type="text" value={activePhoto.startsWith("data:") ? "" : activePhoto} placeholder={activePhoto.startsWith("data:") ? "Uploaded" : "Image link"} onChange={(event) => updateActive({ photo: event.target.value })} />
+                        <label className="idol-file">Upload
+                          <input type="file" accept="image/*" onChange={(event) => {
+                            const file = event.target.files?.[0];
+                            if (!file) return;
+                            const reader = new FileReader();
+                            reader.onload = () => updateActive({ photo: String(reader.result || "") });
+                            reader.readAsDataURL(file);
+                          }} />
+                        </label>
+                      </span>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1588,7 +1590,6 @@ function Home() {
   const opened = useRef(false);
   const [groupName, setGroupName] = useState<string | null>(null);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
-  const [thoughtsOpen, setThoughtsOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   const [actFilters, setActFilters] = useState<string[]>([]);
@@ -1605,11 +1606,7 @@ function Home() {
   const countsTried = useRef(new Set<string>());
   const companyTried = useRef(new Set<number>());
   const bpmPending = useRef(new Set<number>());
-  const [fact, setFact] = useState<{ field: "album" | "releaseDate" | "company" | "listPoints" | "duration" | "bpm"; value: string } | null>(null);
-  useEffect(() => {
-    setFact(null);
-    setApproving(false);
-  }, [selectedId]);
+  useEffect(() => setApproving(false), [selectedId]);
   useEffect(() => {
     if (!filterOpen) return;
     const close = (event: PointerEvent) => {
@@ -1766,20 +1763,20 @@ function Home() {
   useEffect(() => {
     const fixes = songs.filter((song) => {
       const known = knownLabel(primaryArtist(song.artist), song.title);
-      return known && song.company !== known.company;
+      return known && !song.companyManual && song.company !== known.company;
     });
     if (fixes.length > 0) {
       setSongs((prev) => {
         const next = prev.map((song) => {
           const known = knownLabel(primaryArtist(song.artist), song.title);
-          return known && song.company !== known.company ? { ...song, company: known.company, subLabel: undefined } : song;
+          return known && !song.companyManual && song.company !== known.company ? { ...song, company: known.company, subLabel: undefined } : song;
         });
         localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
         return next;
       });
       return;
     }
-    const missing = songs.filter((song) => !song.company && !companyTried.current.has(song.id));
+    const missing = songs.filter((song) => !song.company && !song.companyManual && !companyTried.current.has(song.id));
     if (missing.length === 0) return;
     let cancelled = false;
     (async () => {
@@ -2111,6 +2108,7 @@ function Home() {
           releaseDate: updated.releaseDate,
           videoId: updated.videoUrl ? updated.videoId : undefined,
           company: artistChanged ? undefined : updated.company,
+          companyManual: artistChanged ? false : updated.companyManual,
           subLabel: artistChanged ? undefined : updated.subLabel,
           ...(changedLookup && !updated.bpmManual ? { bpm: undefined, bpmAt: undefined } : {}),
         }
@@ -2482,39 +2480,33 @@ function Home() {
               </div>
               <div className="fact-sheet">
               <div className="fact-row cols-3">
-                <div className="card info-cell">
+                <div className="card">
                   <span>Album / EP</span>
                   <a href={spotifySearch(`${albumInfo(selected.album || selected.title).name} ${selected.artist}`)} target="_blank" rel="noreferrer">
                     <strong className="value">{albumInfo(selected.album).name || "—"}</strong>
                   </a>
-                  <button type="button" className="cell-edit" onClick={() => setFact({ field: "album", value: selected.album || "" })}>Edit</button>
                 </div>
-                <div className="card info-cell">
+                <div className="card">
                   <span>Release date</span>
                   <strong className="value">{selected.releaseDate ? formatDate(selected.releaseDate) : "—"}</strong>
-                  <button type="button" className="cell-edit" onClick={() => setFact({ field: "releaseDate", value: selected.releaseDate || "" })}>Edit</button>
                 </div>
-                <div className="card info-cell">
+                <div className="card">
                   <span>Company</span>
                   <strong className="company-name">{selected.company?.replace(/\s*\([^)]*\)/g, "").trim() || "—"}</strong>
-                  <button type="button" className="cell-edit" onClick={() => setFact({ field: "company", value: selected.company || "" })}>Edit</button>
                 </div>
               </div>
               <div className="fact-row cols-5">
-                <div className="count info-cell">
+                <div className="count">
                   <span className="count-label">Song length</span>
                   <strong>{formatDuration(selected.durationMs)}</strong>
-                  <button type="button" className="cell-edit" onClick={() => setFact({ field: "duration", value: formatDuration(selected.durationMs) === "—" ? "" : formatDuration(selected.durationMs) })}>Edit</button>
                 </div>
-                <div className="count info-cell">
+                <div className="count">
                   <span className="count-label">BPM</span>
                   <strong>{selected.bpm ? selected.bpm : "—"}</strong>
-                  <button type="button" className="cell-edit" onClick={() => setFact({ field: "bpm", value: selected.bpm ? String(selected.bpm) : "" })}>Edit</button>
                 </div>
-                <div className="count info-cell">
+                <div className="count">
                   <span className="count-label">List points</span>
                   <strong>{selected.listPoints?.trim() || "N/A"}</strong>
-                  <button type="button" className="cell-edit" onClick={() => setFact({ field: "listPoints", value: selected.listPoints || "" })}>Edit</button>
                 </div>
                 <a className="count" href={spotifySearch(`${selected.title} ${selected.artist}`)} target="_blank" rel="noreferrer">
                   <span className="count-label">Spotify<SpotifyMark /></span>
@@ -2533,58 +2525,9 @@ function Home() {
                 )}
               </div>
               </div>
-              {fact ? (
-                <form
-                  className="cell-pop"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    const value = fact.value.trim();
-                    setSongs((prev) => {
-                      const next = prev.map((item) => {
-                        if (item.id !== selected.id) return item;
-                        if (fact.field === "duration") {
-                          const durationMs = parseDuration(value);
-                          return durationMs ? { ...item, durationMs, durationManual: true } : item;
-                        }
-                        if (fact.field === "bpm") {
-                          const bpm = Number(value);
-                          if (!value) return { ...item, bpm: undefined, bpmManual: false, bpmAt: undefined };
-                          return Number.isFinite(bpm) && bpm > 0 ? { ...item, bpm: Math.round(bpm), bpmManual: true, bpmAt: Date.now() } : item;
-                        }
-                        if (fact.field === "listPoints") return { ...item, listPoints: value };
-                        return { ...item, [fact.field]: value };
-                      });
-                      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-                      return next;
-                    });
-                    setFact(null);
-                  }}
-                >
-                  <label>
-                    {fact.field === "album" ? "Album / EP" : fact.field === "releaseDate" ? "Release date" : fact.field === "company" ? "Company" : fact.field === "duration" ? "Song length" : fact.field === "bpm" ? "BPM" : "List points"}
-                    <input
-                      type={fact.field === "releaseDate" ? "date" : "text"}
-                      placeholder={fact.field === "duration" ? "3:02" : fact.field === "bpm" ? "128" : fact.field === "listPoints" ? "N/A" : undefined}
-                      value={fact.value}
-                      onChange={(event) => setFact({ ...fact, value: event.target.value })}
-                    />
-                  </label>
-                  <div className="cell-pop-actions">
-                    <button type="submit">Save</button>
-                    <button type="button" onClick={() => setFact(null)}>Cancel</button>
-                  </div>
-                </form>
-              ) : null}
               <section className="thoughts">
                 <div className="thoughts-menu">
-                  <button type="button" className="thoughts-avatar-btn" onClick={() => setThoughtsOpen((open) => !open)} aria-label="My Thoughts menu">
-                    <img className="thoughts-avatar" src="/avatar.png" alt="Garrett Jahnke" />
-                  </button>
-                  {thoughtsOpen ? (
-                    <div className="thoughts-panel">
-                      <button type="button" onClick={() => { setThoughtsOpen(false); setEditing(true); }}>Edit</button>
-                    </div>
-                  ) : null}
+                  <img className="thoughts-avatar" src="/avatar.png" alt="Garrett Jahnke" />
                 </div>
                 {selected.reactionUrl && youtubeId(selected.reactionUrl) ? (
                   <div className="reaction-head">
@@ -2610,7 +2553,6 @@ function Home() {
                       <path fill="currentColor" d="M9 21h6v-1H9v1zm3-19a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2zm2.2 11.2-.2.1V15h-4v-1.7l-.2-.1A5 5 0 1 1 14.2 13.2z" />
                     </svg>
                   </span>
-                  <button type="button" className="thoughts-edit" onClick={() => setEditing(true)}>Edit</button>
                 </div>
                 <p className="thoughts-text">{selected.notes || "Nothing here yet. Add it from Edit."}</p>
               </section>
@@ -2770,6 +2712,12 @@ function SongForm({
       coverUrl = await shrinkCover(coverFile);
     }
     const reactionUrl = String(form.get("reactionUrl") ?? "").trim();
+    const company = String(form.get("company") ?? "").trim();
+    const durationRaw = String(form.get("duration") ?? "").trim();
+    const durationMs = durationRaw ? parseDuration(durationRaw) : undefined;
+    const bpmRaw = String(form.get("bpm") ?? "").trim();
+    const bpm = Number(bpmRaw);
+    const listPoints = String(form.get("listPoints") ?? "").trim();
     onSave(
       {
         ...song,
@@ -2777,6 +2725,8 @@ function SongForm({
         artist,
         album: String(form.get("album") ?? "").trim(),
         releaseDate: String(form.get("releaseDate") ?? "").trim(),
+        company: company || undefined,
+        companyManual: Boolean(company),
         rating: ratingFrom(form.get("rating")),
         notes: String(form.get("notes") ?? "").trim(),
         coverUrl,
@@ -2785,6 +2735,12 @@ function SongForm({
         videoUrl: nextVideoUrl,
         videoId: nextVideoId,
         reactionUrl: reactionUrl || undefined,
+        durationMs: durationMs || undefined,
+        durationManual: Boolean(durationRaw && durationMs),
+        bpm: bpmRaw && Number.isFinite(bpm) && bpm > 0 ? Math.round(bpm) : undefined,
+        bpmManual: Boolean(bpmRaw && Number.isFinite(bpm) && bpm > 0),
+        bpmAt: bpmRaw ? Date.now() : undefined,
+        listPoints: listPoints || undefined,
         youtubeViews: videoChanged ? undefined : song.youtubeViews,
         youtubeAt: videoChanged ? undefined : song.youtubeAt,
       },
@@ -2811,18 +2767,15 @@ function SongForm({
         </div>
       </div>
       <div className="edit-grid">
-      <div className="field">
-        <label htmlFor="edit-title">Title</label>
-        <input id="edit-title" name="title" defaultValue={song.title} required />
-      </div>
-      <div className="field">
-        <label htmlFor="edit-artist">Artist</label>
-        <input id="edit-artist" name="artist" defaultValue={song.artist} required />
-      </div>
+      <div className="field"><label htmlFor="edit-title">Title</label><input id="edit-title" name="title" defaultValue={song.title} required /></div>
+      <div className="field"><label htmlFor="edit-artist">Artist</label><input id="edit-artist" name="artist" defaultValue={song.artist} required /></div>
+      <div className="field"><label htmlFor="edit-album">Album</label><input id="edit-album" name="album" defaultValue={song.album} /></div>
+      <div className="field"><label htmlFor="edit-company">Company</label><input id="edit-company" name="company" defaultValue={song.company ?? ""} /></div>
+      <div className="field"><label htmlFor="edit-release">Release</label><input id="edit-release" name="releaseDate" type="date" defaultValue={song.releaseDate} /></div>
       <div className="field">
         <label htmlFor="edit-rating">Rating</label>
         <select id="edit-rating" name="rating" defaultValue={song.rating > 0 ? String(song.rating) : "none"}>
-          <option value="none">No rating</option>
+          <option value="none">None</option>
           <option value="5">5</option>
           <option value="4.5">4.5</option>
           <option value="4">4</option>
@@ -2835,52 +2788,16 @@ function SongForm({
           <option value="0.5">0.5</option>
         </select>
       </div>
-      <div className="field">
-        <label htmlFor="edit-album">Album</label>
-        <input id="edit-album" name="album" defaultValue={song.album} />
-      </div>
-      <div className="field">
-        <label htmlFor="edit-release">Release date</label>
-        <input id="edit-release" name="releaseDate" type="date" defaultValue={song.releaseDate} />
-      </div>
-      <div className="field">
-        <label htmlFor="edit-position">Position</label>
-        <input
-          id="edit-position"
-          name="position"
-          type="number"
-          min={1}
-          max={Math.max(1, total)}
-          defaultValue={song.pending ? "" : position}
-          placeholder={song.pending ? "After approval" : undefined}
-          disabled={song.pending}
-          required={!song.pending}
-        />
-      </div>
-      <div className="field">
-        <label htmlFor="edit-clip">MV Preview</label>
-        <input id="edit-clip" name="clipStart" placeholder="0:00.0" defaultValue={formatTimestamp(song.clipStart)} />
-      </div>
-      <div className="field span-2">
-        <label htmlFor="edit-video">YouTube link</label>
-        <input id="edit-video" name="videoUrl" placeholder="Paste a link" defaultValue={song.videoUrl ?? ""} />
-      </div>
-      <div className="field span-2">
-        <label htmlFor="edit-cover">Cover link</label>
-        <input id="edit-cover" name="coverUrl" defaultValue={song.coverUrl ?? ""} placeholder="Image link" />
-      </div>
-      <div className="field">
-        <label htmlFor="edit-cover-file">Cover file</label>
-        <input id="edit-cover-file" name="coverFile" type="file" accept="image/*" />
-      </div>
-      <div className="field span-3">
-        <label htmlFor="edit-reaction">Reaction video</label>
-        <input id="edit-reaction" name="reactionUrl" placeholder="Paste a YouTube link" defaultValue={song.reactionUrl ?? ""} />
-      </div>
-      <div className="field span-3">
-        <label htmlFor="edit-notes">My Thoughts</label>
-        <input id="edit-notes" name="notes" defaultValue={song.notes} />
-      </div>
+      <div className="field"><label htmlFor="edit-position">Position</label><input id="edit-position" name="position" type="number" min={1} max={Math.max(1, total)} defaultValue={song.pending ? "" : position} placeholder={song.pending ? "Later" : undefined} disabled={song.pending} required={!song.pending} /></div>
+      <div className="field"><label htmlFor="edit-duration">Length</label><input id="edit-duration" name="duration" placeholder="3:00" defaultValue={formatDuration(song.durationMs) === "—" ? "" : formatDuration(song.durationMs)} /></div>
+      <div className="field"><label htmlFor="edit-bpm">BPM</label><input id="edit-bpm" name="bpm" inputMode="numeric" defaultValue={song.bpm ? String(song.bpm) : ""} /></div>
+      <div className="field"><label htmlFor="edit-points">List points</label><input id="edit-points" name="listPoints" defaultValue={song.listPoints ?? ""} placeholder="N/A" /></div>
+      <div className="field"><label htmlFor="edit-clip">MV start</label><input id="edit-clip" name="clipStart" placeholder="0:00.0" defaultValue={formatTimestamp(song.clipStart)} /></div>
+      <div className="field span-2"><label htmlFor="edit-video">YouTube</label><input id="edit-video" name="videoUrl" placeholder="Music video link" defaultValue={song.videoUrl ?? ""} /></div>
+      <div className="field span-2"><label htmlFor="edit-reaction">Reaction</label><input id="edit-reaction" name="reactionUrl" placeholder="Reaction link" defaultValue={song.reactionUrl ?? ""} /></div>
+      <div className="field span-3"><label htmlFor="edit-cover">Cover</label><input id="edit-cover" name="coverUrl" defaultValue={song.coverUrl ?? ""} placeholder="Image link" /></div>
+      <div className="field"><label htmlFor="edit-cover-file">File</label><input id="edit-cover-file" name="coverFile" type="file" accept="image/*" /></div>
+      <div className="field span-4"><label htmlFor="edit-notes">My Thoughts</label><input id="edit-notes" name="notes" defaultValue={song.notes} /></div>
       </div>
       </form>
     </div>
