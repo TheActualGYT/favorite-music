@@ -383,7 +383,7 @@
   display: flex;
   flex: 1;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: 0.15rem 0.28rem;
   min-width: 0;
   color: #eee;
