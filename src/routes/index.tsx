@@ -473,7 +473,7 @@ function memberColor(artist: string, name: string, fallback: string) {
 const CROP_KEY = "gyt-lyric-crops";
 const PROFILE_CROP_KEY = "gyt-profile-crops";
 
-type Crop = { x: number; y: number; zoom: number; photo?: string };
+type Crop = { x: number; y: number; zoom: number; rotate?: number; photo?: string };
 
 function cropId(artist: string, name: string) {
   return `${artist.toLowerCase().replace(/[^a-z0-9]/g, "")}:${name.toLowerCase().replace(/[^a-z0-9]/g, "")}`;
@@ -544,7 +544,7 @@ function profileShot(artist: string, name: string) {
   }
   if (!photo) return null;
   const crop = loadStore(PROFILE_CROP_KEY)[cropId(artist, matched)] ?? loadStore(PROFILE_CROP_KEY)[cropId(artist, name)];
-  return { photo: crop?.photo || photo, x: crop?.x ?? 50, y: crop?.y ?? 50, zoom: crop?.zoom ?? 1 };
+  return { photo: crop?.photo || photo, x: crop?.x ?? 50, y: crop?.y ?? 50, zoom: crop?.zoom ?? 1, rotate: crop?.rotate ?? 0 };
 }
 
 function saveStore(key: string, artist: string, name: string, crop: Crop) {
@@ -603,6 +603,10 @@ function shrinkCover(file: File): Promise<string> {
     };
     reader.readAsDataURL(file);
   });
+}
+
+function shotStyle(x: number, y: number, zoom: number, rotate = 0): CSSProperties {
+  return { objectPosition: `${x}% ${y}%`, transform: `scale(${zoom}) rotate(${rotate}deg)` };
 }
 
 function SoftPhoto({ src, className, style }: { src: string; className?: string; style?: CSSProperties }) {
@@ -841,11 +845,9 @@ function GroupProfile({ artist }: { artist: string }) {
   const [info, setInfo] = useState<Record<string, Partial<ProfileInfo>>>({});
   const [editing, setEditing] = useState<string | null>(null);
   const [bias, setBias] = useState<string | null>(null);
-  const [colors, setColors] = useState<Record<string, string>>({});
   const drag = useRef<{ x: number; y: number; startX: number; startY: number } | null>(null);
   useEffect(() => {
     setBias(loadBias()[key] || null);
-    setColors(loadColors());
     setSolo(knownSolo || loadSolos().has(key));
   }, [key, knownSolo]);
   useEffect(() => {
@@ -960,10 +962,18 @@ function GroupProfile({ artist }: { artist: string }) {
   const activeX = activeSaved?.x ?? 50;
   const activeY = activeSaved?.y ?? 50;
   const activeZoom = activeSaved?.zoom ?? 1;
+  const activeRotate = activeSaved?.rotate ?? 0;
   const activePhoto = activeSaved?.photo || active?.photo || "";
   const updateActive = (next: Partial<Crop>) => {
     if (!editing) return;
-    const all = saveStore(PROFILE_CROP_KEY, artist, editing, { x: activeX, y: activeY, zoom: activeZoom, photo: activePhoto, ...next });
+    const all = saveStore(PROFILE_CROP_KEY, artist, editing, {
+      x: activeX,
+      y: activeY,
+      zoom: activeZoom,
+      rotate: activeRotate,
+      photo: activePhoto,
+      ...next,
+    });
     window.dispatchEvent(new Event("gyt-roster"));
     setCrops(all);
   };
@@ -996,12 +1006,13 @@ function GroupProfile({ artist }: { artist: string }) {
           const x = saved?.x ?? 50;
           const y = saved?.y ?? 50;
           const zoom = saved?.zoom ?? 1;
+          const rotate = saved?.rotate ?? 0;
           const isBias = bias === member.sourceName;
           return (
             <article key={member.sourceName} className={isBias ? "member-card is-bias" : "member-card"}>
               <div className="member-card-photo">
                 {photo ? (
-                  <SoftPhoto src={photo} style={{ objectPosition: `${x}% ${y}%`, transform: `scale(${zoom})` }} />
+                  <SoftPhoto src={photo} style={shotStyle(x, y, zoom, rotate)} />
                 ) : (
                   <span className="member-photo is-empty" />
                 )}
@@ -1043,51 +1054,66 @@ function GroupProfile({ artist }: { artist: string }) {
                     <button type="button" onClick={() => setEditing(null)}>Done</button>
                   </div>
                 </div>
-                <div className="idol-body">
+                <div className="idol-fields">
+                  <label>Name<input type="text" value={active.name} onChange={(event) => updateInfo({ name: event.target.value })} /></label>
+                  <label>Role<input type="text" value={active.role} onChange={(event) => updateInfo({ role: event.target.value })} /></label>
+                  <label>Birthday<input type="text" value={active.born} onChange={(event) => updateInfo({ born: event.target.value })} /></label>
+                  <label>Country<input type="text" value={active.country} onChange={(event) => updateInfo({ country: event.target.value })} /></label>
+                </div>
+                <div className="idol-stage">
                   <div
-                    className="circle-crop"
+                    className="idol-frame"
                     onPointerDown={(event) => {
                       drag.current = { x: activeX, y: activeY, startX: event.clientX, startY: event.clientY };
                       event.currentTarget.setPointerCapture(event.pointerId);
                     }}
                     onPointerMove={(event) => {
                       if (!drag.current) return;
+                      const dx = event.clientX - drag.current.startX;
+                      const dy = event.clientY - drag.current.startY;
+                      const rad = (-activeRotate * Math.PI) / 180;
+                      const rx = dx * Math.cos(rad) - dy * Math.sin(rad);
+                      const ry = dx * Math.sin(rad) + dy * Math.cos(rad);
                       updateActive({
-                        x: Math.max(0, Math.min(100, drag.current.x - (event.clientX - drag.current.startX) / 3)),
-                        y: Math.max(0, Math.min(100, drag.current.y - (event.clientY - drag.current.startY) / 3)),
+                        x: Math.max(0, Math.min(100, drag.current.x - rx / 2.4)),
+                        y: Math.max(0, Math.min(100, drag.current.y - ry / 2.4)),
                       });
                     }}
                     onPointerUp={() => { drag.current = null; }}
+                    onWheel={(event) => {
+                      event.preventDefault();
+                      const step = event.deltaY < 0 ? 0.06 : -0.06;
+                      updateActive({ zoom: Math.max(1, Math.min(3.2, Math.round((activeZoom + step) * 100) / 100)) });
+                    }}
                   >
-                    {activePhoto ? <img src={activePhoto} alt="" style={{ objectPosition: `${activeX}% ${activeY}%`, transform: `scale(${activeZoom})` }} /> : null}
+                    {activePhoto ? <img src={activePhoto} alt="" style={shotStyle(activeX, activeY, activeZoom, activeRotate)} /> : <span>No photo</span>}
                   </div>
-                  <div className="idol-fields">
-                    <label>Name<input type="text" value={active.name} onChange={(event) => updateInfo({ name: event.target.value })} /></label>
-                    <label>Role<input type="text" value={active.role} onChange={(event) => updateInfo({ role: event.target.value })} /></label>
-                    <label>Birthday<input type="text" value={active.born} onChange={(event) => updateInfo({ born: event.target.value })} /></label>
-                    <label>Country<input type="text" value={active.country} onChange={(event) => updateInfo({ country: event.target.value })} /></label>
-                    <label>Color
-                      <input type="color" value={colors[cropId(artist, active.sourceName)] || "#ffffff"} onChange={(event) => setColors(saveColor(artist, active.sourceName, event.target.value))} />
-                    </label>
-                    <label>Zoom
-                      <input type="range" min="1" max="2.8" step="0.05" value={activeZoom} onChange={(event) => updateActive({ zoom: Number(event.target.value) })} />
-                    </label>
-                    <div className="idol-url">
-                      <span>Photo</span>
-                      <span>
-                        <input type="text" value={activePhoto.startsWith("data:") ? "" : activePhoto} placeholder={activePhoto.startsWith("data:") ? "Uploaded" : "Image link"} onChange={(event) => updateActive({ photo: event.target.value })} />
-                        <label className="idol-file">Upload
-                          <input type="file" accept="image/*" onChange={(event) => {
-                            const file = event.target.files?.[0];
-                            if (!file) return;
-                            const reader = new FileReader();
-                            reader.onload = () => updateActive({ photo: String(reader.result || "") });
-                            reader.readAsDataURL(file);
-                          }} />
-                        </label>
-                      </span>
-                    </div>
+                  <span>Drag to move. Scroll to zoom.</span>
+                </div>
+                <div className="idol-tools">
+                  <label>Zoom
+                    <input type="range" min="1" max="3.2" step="0.02" value={activeZoom} onChange={(event) => updateActive({ zoom: Number(event.target.value) })} />
+                    <em>{activeZoom.toFixed(2)}</em>
+                  </label>
+                  <label>Rotate
+                    <input type="range" min="-180" max="180" step="1" value={activeRotate} onChange={(event) => updateActive({ rotate: Number(event.target.value) })} />
+                    <em>{activeRotate}°</em>
+                  </label>
+                  <div>
+                    <button type="button" onClick={() => updateActive({ rotate: Math.round(((((activeRotate - 90) + 180) % 360) + 360) % 360 - 180) })}>↺ 90</button>
+                    <button type="button" onClick={() => updateActive({ rotate: Math.round(((((activeRotate + 90) + 180) % 360) + 360) % 360 - 180) })}>↻ 90</button>
+                    <button type="button" onClick={() => updateActive({ x: 50, y: 50, zoom: 1, rotate: 0 })}>Reset</button>
                   </div>
+                </div>
+                <div className="idol-url">
+                  <label className="idol-file">Choose image
+                    <input type="file" accept="image/*" onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      if (!file) return;
+                      shrinkCover(file).then((photo) => updateActive({ photo, x: 50, y: 50, zoom: 1, rotate: 0 })).catch(() => {});
+                    }} />
+                  </label>
+                  <input type="text" value={activePhoto.startsWith("data:") ? "" : activePhoto} placeholder={activePhoto.startsWith("data:") ? "Uploaded image" : "Paste an image link"} onChange={(event) => updateActive({ photo: event.target.value })} />
                 </div>
               </div>
             </div>,
@@ -1602,6 +1628,7 @@ function Home() {
   const [yearFilter, setYearFilter] = useState("");
   const [approving, setApproving] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [thoughtsEdit, setThoughtsEdit] = useState(false);
   const [coverColor, setCoverColor] = useState("#a78bfa");
   const closeTimer = useRef<number | null>(null);
   const scrollIdle = useRef<number | null>(null);
@@ -1610,7 +1637,10 @@ function Home() {
   const countsTried = useRef(new Set<string>());
   const companyTried = useRef(new Set<number>());
   const bpmPending = useRef(new Set<number>());
-  useEffect(() => setApproving(false), [selectedId]);
+  useEffect(() => {
+    setApproving(false);
+    setThoughtsEdit(false);
+  }, [selectedId]);
   useEffect(() => {
     if (!filterOpen) return;
     const close = (event: PointerEvent) => {
@@ -2250,10 +2280,10 @@ function Home() {
                       {[
                         ["male-group", "Male group"],
                         ["female-group", "Female group"],
-                        ["unisex-group", "Unisex"],
+                        ["unisex-group", "Unisex group"],
                         ["soloist", "Soloist"],
-                        ["male-solo", "Male solo"],
-                        ["female-solo", "Female solo"],
+                        ["male-solo", "Male soloist"],
+                        ["female-solo", "Female soloist"],
                       ].map(([id, label]) => (
                         <label key={id}>
                           <input
@@ -2555,8 +2585,9 @@ function Home() {
                       <path fill="currentColor" d="M9 21h6v-1H9v1zm3-19a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2zm2.2 11.2-.2.1V15h-4v-1.7l-.2-.1A5 5 0 1 1 14.2 13.2z" />
                     </svg>
                   </span>
+                  <button type="button" className="thoughts-edit" onClick={() => setThoughtsEdit(true)}>Edit</button>
                 </div>
-                <p className="thoughts-text">{selected.notes || "Nothing here yet. Add it from Edit."}</p>
+                <p className="thoughts-text">{selected.notes || "Nothing here yet."}</p>
               </section>
               {selected.videoId ? (
                 <div className="video">
@@ -2628,6 +2659,27 @@ function Home() {
             setAdding(false);
           }}
         />
+      ) : null}
+      {thoughtsEdit && selected ? (
+        <div className="modal" role="presentation" onClick={() => setThoughtsEdit(false)}>
+          <form
+            className="modal-card thoughts-card"
+            onClick={(event) => event.stopPropagation()}
+            onSubmit={(event) => {
+              event.preventDefault();
+              const notes = String(new FormData(event.currentTarget).get("notes") ?? "").trim();
+              persist(songs.map((song) => (song.id === selected.id ? { ...song, notes } : song)));
+              setThoughtsEdit(false);
+            }}
+          >
+            <h2>My Thoughts</h2>
+            <textarea name="notes" defaultValue={selected.notes} rows={7} placeholder="What do you think of this song?" />
+            <div className="actions">
+              <button className="ghost" type="button" onClick={() => setThoughtsEdit(false)}>Cancel</button>
+              <button className="primary" type="submit">Save</button>
+            </div>
+          </form>
+        </div>
       ) : null}
       {approving && selected?.pending ? (
         <ApproveCheck
@@ -2737,11 +2789,10 @@ function SongForm({
         company: company || undefined,
         companyManual: Boolean(company),
         rating: ratingFrom(form.get("rating")),
-        notes: String(form.get("notes") ?? "").trim(),
         coverUrl,
         coverManual: Boolean(coverUrl),
         clipStart,
-        previewOff: form.get("previewOff") === "on",
+        previewOff: String(form.get("preview") ?? "on") === "off",
         posterUrl,
         videoUrl: nextVideoUrl,
         videoId: nextVideoId,
@@ -2804,20 +2855,19 @@ function SongForm({
       <div className="field"><label htmlFor="edit-bpm">BPM</label><input id="edit-bpm" name="bpm" inputMode="numeric" defaultValue={song.bpm ? String(song.bpm) : ""} /></div>
       <div className="field"><label htmlFor="edit-points">List points</label><input id="edit-points" name="listPoints" defaultValue={song.listPoints ?? ""} placeholder="N/A" /></div>
       <div className="field"><label htmlFor="edit-clip">MV start</label><input id="edit-clip" name="clipStart" placeholder="0:00.0" defaultValue={formatTimestamp(song.clipStart)} /></div>
-      <div className="field check-field">
-        <label htmlFor="edit-preview-off">MV preview</label>
-        <label className="check-line">
-          <input id="edit-preview-off" name="previewOff" type="checkbox" defaultChecked={song.previewOff} />
-          Off
-        </label>
+      <div className="field">
+        <label htmlFor="edit-preview">MV preview</label>
+        <select id="edit-preview" name="preview" defaultValue={song.previewOff ? "off" : "on"}>
+          <option value="on">On</option>
+          <option value="off">Off</option>
+        </select>
       </div>
       <div className="field span-2"><label htmlFor="edit-video">YouTube</label><input id="edit-video" name="videoUrl" placeholder="Music video link" defaultValue={song.videoUrl ?? ""} /></div>
       <div className="field span-2"><label htmlFor="edit-reaction">Reaction</label><input id="edit-reaction" name="reactionUrl" placeholder="Reaction link" defaultValue={song.reactionUrl ?? ""} /></div>
-      <div className="field span-3"><label htmlFor="edit-poster">Preview still</label><input id="edit-poster" name="posterUrl" defaultValue={song.posterUrl?.startsWith("data:") ? "" : song.posterUrl ?? ""} placeholder="Image link" /></div>
-      <div className="field"><label htmlFor="edit-poster-file">Still file</label><input id="edit-poster-file" name="posterFile" type="file" accept="image/*" /></div>
+      <div className="field span-3"><label htmlFor="edit-poster">Preview image</label><input id="edit-poster" name="posterUrl" defaultValue={song.posterUrl?.startsWith("data:") ? "" : song.posterUrl ?? ""} placeholder="Image link" /></div>
+      <div className="field"><span>Image file</span><label className="file-pick">Choose file<input id="edit-poster-file" name="posterFile" type="file" accept="image/*" /></label></div>
       <div className="field span-3"><label htmlFor="edit-cover">Cover</label><input id="edit-cover" name="coverUrl" defaultValue={song.coverUrl ?? ""} placeholder="Image link" /></div>
-      <div className="field"><label htmlFor="edit-cover-file">File</label><input id="edit-cover-file" name="coverFile" type="file" accept="image/*" /></div>
-      <div className="field span-4"><label htmlFor="edit-notes">My Thoughts</label><input id="edit-notes" name="notes" defaultValue={song.notes} /></div>
+      <div className="field"><span>File</span><label className="file-pick">Choose file<input id="edit-cover-file" name="coverFile" type="file" accept="image/*" /></label></div>
       </div>
       </form>
     </div>
