@@ -1728,7 +1728,8 @@ function Home() {
 
   useEffect(() => {
     let dead = false;
-    const cached = loadSongs();
+    const dropPending = localStorage.getItem("gyt-clear-pending-1") !== "1";
+    const cached = loadSongs().filter((song) => (dropPending ? !song.pending : true));
     if (cached.length) setSongs(cached);
     (async () => {
       const local = snapshotLibrary();
@@ -1772,8 +1773,9 @@ function Home() {
           for (const song of remoteSongs) {
             if (!seen.has(song.id)) merged.push(song);
           }
+          const nextSongs = dropPending ? merged.filter((song) => !song.pending) : merged;
           libraryPause = true;
-          if (merged.length) localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+          if (nextSongs.length) localStorage.setItem(STORAGE_KEY, JSON.stringify(nextSongs));
           for (const key of LIBRARY_KEYS) {
             if (key === STORAGE_KEY || remote[key] === undefined) continue;
             const value = remote[key];
@@ -1792,7 +1794,11 @@ function Home() {
             localStorage.setItem(key, JSON.stringify(next));
           }
           libraryPause = false;
-          if (!dead) setSongs(merged.length ? loadSongs() : remoteSongs);
+          if (dropPending) {
+            localStorage.setItem("gyt-clear-pending-1", "1");
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(nextSongs));
+          }
+          if (!dead) setSongs(nextSongs.length ? loadSongs() : remoteSongs);
           window.dispatchEvent(new Event("gyt-roster"));
           return;
         }
