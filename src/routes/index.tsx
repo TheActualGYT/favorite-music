@@ -733,6 +733,21 @@ const FLAGS: Record<string, string> = {
   "new zealand": "nz",
   "united kingdom": "gb",
   uk: "gb",
+  macau: "mo",
+  macao: "mo",
+  macanese: "mo",
+  germany: "de",
+  german: "de",
+  france: "fr",
+  french: "fr",
+  italy: "it",
+  spain: "es",
+  netherlands: "nl",
+  brazil: "br",
+  russia: "ru",
+  mexico: "mx",
+  india: "in",
+  mongolia: "mn",
 };
 
 function flagSrc(country?: string) {
@@ -941,7 +956,8 @@ function GroupProfile({ artist }: { artist: string }) {
     }
     const markedSolo = knownSolo || loadSolos().has(key);
     const cached = loadRoster()[key];
-    if (cached?.length && !markedSolo) {
+    const refreshWayv = key === "wayv" && (cached?.length ?? 0) < 5 && localStorage.getItem("gyt-wayv-roster") !== "5";
+    if (cached?.length && !markedSolo && !refreshWayv) {
       setRoster(cached);
       return;
     }
@@ -979,7 +995,7 @@ function GroupProfile({ artist }: { artist: string }) {
         }
         if (!page?.members?.length) return;
         const saved = loadRoster();
-        if (saved[key]?.length && !loadSolos().has(key)) {
+        if (saved[key]?.length && !loadSolos().has(key) && !refreshWayv) {
           setRoster(saved[key]);
           return;
         }
@@ -994,6 +1010,7 @@ function GroupProfile({ artist }: { artist: string }) {
         const next = loadRoster();
         next[key] = members;
         localStorage.setItem(ROSTER_KEY, JSON.stringify(next));
+        if (key === "wayv" && members.length >= 5) localStorage.setItem("gyt-wayv-roster", "5");
         window.dispatchEvent(new Event("gyt-roster"));
         setSolo(false);
         setRoster(members);
