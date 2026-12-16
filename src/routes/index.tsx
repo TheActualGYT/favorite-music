@@ -2125,7 +2125,11 @@ function Home() {
         }
         setPlaylistUrl(result.url);
         setSpotifyState("live");
-        setSpotifyNote(result.missing.length ? `Missing on Spotify: ${result.missing.slice(0, 3).join(", ")}` : "");
+        setSpotifyNote(
+          result.missing.length
+            ? `Added ${result.synced}. Missing on Spotify: ${result.missing.slice(0, 3).join(", ")}`
+            : `Added ${result.synced} songs`,
+        );
       });
     }, 1200);
     return () => {

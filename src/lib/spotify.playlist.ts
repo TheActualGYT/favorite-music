@@ -180,21 +180,43 @@ function uriCache() {
   }
 }
 
+async function searchTracks(query: string) {
+  const res = await spotify(`/search?type=track&limit=10&q=${encodeURIComponent(query)}`);
+  const data = (await res.json().catch(() => ({}))) as {
+    error?: { message?: string };
+    tracks?: { items?: { uri?: string; name?: string; artists?: { name?: string }[] }[] };
+  };
+  if (!res.ok) throw new Error(data.error?.message || `Spotify search failed (${res.status})`);
+  return data.tracks?.items ?? [];
+}
+
+function pickTrack(items: { uri?: string; name?: string; artists?: { name?: string }[] }[], title: string, artist: string) {
+  const titleKey = plain(title);
+  const artistKey = plain(artist);
+  const hit =
+    items.find((item) => plain(item.name || "") === titleKey && (item.artists ?? []).some((person) => {
+      const name = plain(person.name || "");
+      return name.includes(artistKey) || artistKey.includes(name);
+    })) ??
+    items.find((item) => {
+      const name = plain(item.name || "");
+      return name === titleKey || name.startsWith(titleKey);
+    }) ??
+    items.find((item) => plain(item.name || "").includes(titleKey));
+  return hit?.uri || "";
+}
+
 async function findUri(song: TrackRef, cache: Record<string, string>) {
   const artist = artistName(song.artist);
   const key = `${plain(song.title)}|${plain(artist)}`;
   if (cache[key]) return cache[key];
-  const query = `track:${song.title.replace(/"/g, "")} artist:${artist.replace(/"/g, "")}`;
-  const res = await spotify(`/search?type=track&limit=6&q=${encodeURIComponent(query)}`);
-  if (!res.ok) return "";
-  const data = (await res.json()) as { tracks?: { items?: { uri?: string; name?: string; artists?: { name?: string }[] }[] } };
-  const items = data.tracks?.items ?? [];
-  const titleKey = plain(song.title);
-  const artistKey = plain(artist);
-  const hit =
-    items.find((item) => plain(item.name || "") === titleKey && (item.artists ?? []).some((person) => plain(person.name || "").includes(artistKey) || artistKey.includes(plain(person.name || "")))) ??
-    items.find((item) => plain(item.name || "").includes(titleKey));
-  const uri = hit?.uri || "";
+  const filtered = `track:${song.title.replace(/"/g, "")} artist:${artist.replace(/"/g, "")}`;
+  let items = await searchTracks(filtered);
+  let uri = pickTrack(items, song.title, artist);
+  if (!uri) {
+    items = await searchTracks(`${song.title} ${artist}`);
+    uri = pickTrack(items, song.title, artist);
+  }
   if (uri) cache[key] = uri;
   return uri;
 }
@@ -230,7 +252,7 @@ async function playlistId() {
 
 async function replaceTracks(id: string, uris: string[]) {
   const first = uris.slice(0, 100);
-  const replaced = await spotify(`/playlists/${id}/tracks`, {
+  const replaced = await spotify(`/playlists/${id}/items`, {
     method: "PUT",
     body: JSON.stringify({ uris: first }),
   });
@@ -239,7 +261,7 @@ async function replaceTracks(id: string, uris: string[]) {
     throw new Error(data.error?.message || "Could not update the playlist");
   }
   for (let index = 100; index < uris.length; index += 100) {
-    const added = await spotify(`/playlists/${id}/tracks`, {
+    const added = await spotify(`/playlists/${id}/items`, {
       method: "POST",
       body: JSON.stringify({ uris: uris.slice(index, index + 100) }),
     });
@@ -262,6 +284,7 @@ export async function syncSpotifyPlaylist(list: TrackRef[]): Promise<SyncResult>
     }
     localStorage.setItem(URI_KEY, JSON.stringify(cache));
     if (mine !== generation) return empty;
+    if (!uris.length) throw new Error(missing.length ? `Couldn't find ${missing.slice(0, 3).join(", ")} on Spotify` : "No ranked songs to add");
     const id = await playlistId();
     if (mine !== generation) return empty;
     await replaceTracks(id, uris);
