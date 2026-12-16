@@ -3,7 +3,8 @@ const AUTH_KEY = "gyt-spotify-auth";
 const PLAYLIST_KEY = "gyt-spotify-playlist";
 const URI_KEY = "gyt-spotify-uris";
 const NAME = "My KPOP Database";
-const DEFAULT_CLIENT_ID = "1dab255089bd4a9fa0c4985f012c0bd7";
+const DEFAULT_CLIENT_ID = "1dab255089bd4a9fa0c4985f012cebd7";
+const BROKEN_CLIENT_ID = "1dab255089bd4a9fa0c4985f012c0bd7";
 
 type Auth = { access: string; refresh: string; expires: number };
 type TrackRef = { title: string; artist: string };
@@ -34,7 +35,9 @@ export function spotifyRedirectUri() {
 
 export function spotifyClientId() {
   if (typeof window === "undefined") return DEFAULT_CLIENT_ID;
-  return localStorage.getItem(CLIENT_KEY)?.trim() || DEFAULT_CLIENT_ID;
+  const saved = localStorage.getItem(CLIENT_KEY)?.trim() || "";
+  if (!saved || saved === BROKEN_CLIENT_ID) return DEFAULT_CLIENT_ID;
+  return saved;
 }
 
 export function saveSpotifyClientId(value: string) {
