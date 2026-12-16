@@ -28,9 +28,10 @@ function artistName(artist: string) {
   return artist.replace(/\s*[([][^)\]]*[\])]/g, " ").replace(/\s{2,}/g, " ").trim();
 }
 
+const REDIRECT_URI = "https://favorite-music.vercel.app";
+
 export function spotifyRedirectUri() {
-  if (typeof window === "undefined") return "https://favorite-music.vercel.app";
-  return window.location.origin;
+  return REDIRECT_URI;
 }
 
 export function spotifyClientId() {
