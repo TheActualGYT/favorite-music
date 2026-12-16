@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { getSpotifyStreams } from "../lib/spotify";
+import { beginSpotifyAuth, finishSpotifyAuth, saveSpotifyClientId, spotifyClientId, spotifyConnected, spotifyPlaylistUrl, spotifyRedirectUri, syncSpotifyPlaylist } from "../lib/spotify.playlist";
 import { getCompany } from "../lib/company";
 import { getGroup, getIdolPhoto } from "../lib/group";
 import { actKind } from "../lib/acts";
@@ -1695,6 +1696,12 @@ function Home() {
   const [view, setView] = useState<View>("top-songs");
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [spotifyOn, setSpotifyOn] = useState(false);
+  const [spotifySetup, setSpotifySetup] = useState(false);
+  const [spotifyState, setSpotifyState] = useState<"idle" | "syncing" | "live" | "error">("idle");
+  const [playlistUrl, setPlaylistUrl] = useState("");
+  const [spotifyNote, setSpotifyNote] = useState("");
+  const spotifyAuth = useRef(false);
   const opened = useRef(false);
   const [groupName, setGroupName] = useState<string | null>(null);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
@@ -2078,6 +2085,55 @@ function Home() {
     flushLibrarySave();
   }
 
+  useEffect(() => {
+    setSpotifyOn(spotifyConnected());
+    setPlaylistUrl(spotifyPlaylistUrl());
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get("code");
+    const state = params.get("state") || "";
+    if (!code || spotifyAuth.current) return;
+    spotifyAuth.current = true;
+    window.history.replaceState({}, "", window.location.pathname);
+    void finishSpotifyAuth(code, state)
+      .then(() => {
+        setSpotifyOn(true);
+        setSpotifyNote("");
+      })
+      .catch((error: unknown) => {
+        setSpotifyState("error");
+        setSpotifyNote(error instanceof Error ? error.message : "Spotify did not connect");
+      });
+  }, []);
+
+  const rankedKey = songs.filter((song) => !song.pending).map((song) => `${song.id}\t${song.title}\t${song.artist}`).join("\n");
+  useEffect(() => {
+    if (!spotifyOn || !rankedKey) return;
+    let dead = false;
+    setSpotifyState("syncing");
+    const timer = window.setTimeout(() => {
+      const list = rankedKey.split("\n").map((row) => {
+        const [id, title, artist] = row.split("\t");
+        return { id, title, artist };
+      });
+      void syncSpotifyPlaylist(list.map((song) => ({ title: song.title, artist: song.artist }))).then((result) => {
+        if (dead) return;
+        if (!result.ok) {
+          setSpotifyState("error");
+          setSpotifyNote(result.error || "Spotify sync failed");
+          if (result.auth) setSpotifyOn(false);
+          return;
+        }
+        setPlaylistUrl(result.url);
+        setSpotifyState("live");
+        setSpotifyNote(result.missing.length ? `Missing on Spotify: ${result.missing.slice(0, 3).join(", ")}` : "");
+      });
+    }, 1200);
+    return () => {
+      dead = true;
+      window.clearTimeout(timer);
+    };
+  }, [spotifyOn, rankedKey]);
+
   function open(id: string) {
     if (closeTimer.current) window.clearTimeout(closeTimer.current);
     setOpenMenu(id);
@@ -2322,12 +2378,30 @@ function Home() {
               <path fill="#fff" d="M9.5 7.4v9.2l7.2-4.6-7.2-4.6z" />
             </svg>
           </a>
-          <a className="nav-social is-round" href="https://open.spotify.com/user/31fh5nzrhsdjj4bal7kh4kl63vfm?si=142898ee61514d26" target="_blank" rel="noreferrer" aria-label="Spotify">
+          <a className="nav-social is-round" href={playlistUrl || "https://open.spotify.com/user/31fh5nzrhsdjj4bal7kh4kl63vfm?si=142898ee61514d26"} target="_blank" rel="noreferrer" aria-label="Spotify">
             <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true">
               <circle cx="12" cy="12" r="11" fill="#1db954" />
               <path fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" d="M7 9.2c2.8-1.2 6.6-1 9.6.6M7.4 12.2c2.3-.9 5.2-.7 7.6.6M7.8 15.1c1.8-.6 3.8-.4 5.5.5" />
             </svg>
           </a>
+          <button
+            type="button"
+            className={spotifyState === "live" ? "playlist-btn is-live" : spotifyState === "error" ? "playlist-btn is-error" : "playlist-btn"}
+            title={spotifyNote || (spotifyOn ? "The ranked list updates this Spotify playlist automatically" : "Connect Spotify so the ranked list becomes a playlist")}
+            onClick={() => {
+              if (spotifyOn && playlistUrl) {
+                window.open(playlistUrl, "_blank", "noreferrer");
+                return;
+              }
+              if (!spotifyClientId()) {
+                setSpotifySetup(true);
+                return;
+              }
+              void beginSpotifyAuth();
+            }}
+          >
+            {spotifyState === "syncing" ? "Syncing" : spotifyOn ? "Playlist" : "Connect"}
+          </button>
         </div>
         <nav className="nav-links" aria-label="Library">
           {MENUS.map((menu) => (
@@ -2796,6 +2870,37 @@ function Home() {
         />
       ) : null}
 
+      {spotifySetup ? (
+        <div className="modal" role="presentation" onClick={() => setSpotifySetup(false)}>
+          <form
+            className="modal-card add-card spotify-card"
+            onClick={(event) => event.stopPropagation()}
+            onSubmit={(event) => {
+              event.preventDefault();
+              const id = String(new FormData(event.currentTarget).get("clientId") ?? "").trim();
+              if (!id) return;
+              saveSpotifyClientId(id);
+              setSpotifySetup(false);
+              void beginSpotifyAuth();
+            }}
+          >
+            <h2>Connect Spotify</h2>
+            <p className="modal-note">Create an app at developer.spotify.com and add this redirect URL, then paste the Client ID. After that, the ranked list keeps the playlist updated.</p>
+            <div className="field">
+              <label htmlFor="spotify-redirect">Redirect URL</label>
+              <input id="spotify-redirect" readOnly value={spotifyRedirectUri()} onFocus={(event) => event.currentTarget.select()} />
+            </div>
+            <div className="field">
+              <label htmlFor="spotify-client">Client ID</label>
+              <input id="spotify-client" name="clientId" required defaultValue={spotifyClientId()} autoComplete="off" />
+            </div>
+            <div className="actions">
+              <button className="ghost" type="button" onClick={() => setSpotifySetup(false)}>Cancel</button>
+              <button className="primary" type="submit">Connect</button>
+            </div>
+          </form>
+        </div>
+      ) : null}
       {adding ? (
         <AddModal
           onClose={() => setAdding(false)}

@@ -134,6 +134,39 @@
   border-radius: 50%;
 }
 
+.playlist-btn {
+  flex: none;
+  height: 1.55rem;
+  margin-left: 0.15rem;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 999px;
+  padding: 0 0.55rem;
+  background: transparent;
+  color: #ddd;
+  font: inherit;
+  font-size: 0.68rem;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+.playlist-btn.is-live {
+  border-color: rgba(29, 185, 84, 0.8);
+  color: #1db954;
+}
+
+.playlist-btn.is-error {
+  border-color: rgba(255, 92, 92, 0.8);
+  color: #ff8d8d;
+}
+
+.spotify-card {
+  width: min(24rem, calc(100vw - 2rem));
+}
+
+.spotify-card .modal-note {
+  line-height: 1.35;
+}
+
 .brand {
   display: flex;
   align-items: center;
