@@ -3,6 +3,7 @@ const AUTH_KEY = "gyt-spotify-auth";
 const PLAYLIST_KEY = "gyt-spotify-playlist";
 const URI_KEY = "gyt-spotify-uris";
 const NAME = "My KPOP Database";
+const DEFAULT_CLIENT_ID = "1dab255089bd4a9fa0c4985f012c0bd7";
 
 type Auth = { access: string; refresh: string; expires: number };
 type TrackRef = { title: string; artist: string };
@@ -27,13 +28,13 @@ function artistName(artist: string) {
 }
 
 export function spotifyRedirectUri() {
-  if (typeof window === "undefined") return "";
-  return `${window.location.origin}/`;
+  if (typeof window === "undefined") return "https://favorite-music.vercel.app";
+  return window.location.origin;
 }
 
 export function spotifyClientId() {
-  if (typeof window === "undefined") return "";
-  return localStorage.getItem(CLIENT_KEY)?.trim() || "";
+  if (typeof window === "undefined") return DEFAULT_CLIENT_ID;
+  return localStorage.getItem(CLIENT_KEY)?.trim() || DEFAULT_CLIENT_ID;
 }
 
 export function saveSpotifyClientId(value: string) {
